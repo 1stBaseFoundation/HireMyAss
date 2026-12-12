@@ -37,11 +37,28 @@ export const env = {
     url: str(process.env.COORDINATOR_URL, "http://127.0.0.1:3011"),
     /** Display label only — never a filesystem path. */
     label: str(process.env.COORDINATOR_LABEL, "qwen3.5-4b"),
+    /** Model id sent with each request. llama-server ignores it; hosted APIs require a real one. */
+    model: str(process.env.COORDINATOR_MODEL, "local"),
+    /** Bearer key for hosted OpenAI-compatible endpoints. Empty for local llama-server. */
+    apiKey: str(process.env.COORDINATOR_API_KEY, ""),
   },
 
   vision: {
     url: str(process.env.VISION_URL, "http://127.0.0.1:3012"),
     label: str(process.env.VISION_LABEL, "qwen2.5-omni-7b"),
+    model: str(process.env.VISION_MODEL, "local"),
+    apiKey: str(process.env.VISION_API_KEY, ""),
+  },
+
+  /**
+   * Optional OpenAI-compatible fallback endpoint, tried when the primary
+   * (coordinator) endpoint fails. Leave the URL empty to disable — the
+   * default local-only setup never leaves this machine.
+   */
+  llmFallback: {
+    url: str(process.env.LLM_FALLBACK_URL, ""),
+    model: str(process.env.LLM_FALLBACK_MODEL, "local"),
+    apiKey: str(process.env.LLM_FALLBACK_API_KEY, ""),
   },
 
   /** Request budget for local models. GPU contention is real; fail fast. */

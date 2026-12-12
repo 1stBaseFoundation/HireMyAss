@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ashbySource, greenhouseSource, leverSource } from "@/lib/sources/ats";
-import { arbeitnow, himalayas, jobicy, remoteok, remotive } from "@/lib/sources/boards";
+import { ashbySource, DEFAULT_TARGETS, greenhouseSource, leverSource } from "@/lib/sources/ats";
+import {
+  arbeitnow,
+  countryForLocation,
+  devglobaljobs,
+  himalayas,
+  jobicy,
+  remoteok,
+  remotive,
+} from "@/lib/sources/boards";
 import {
   inferEmploymentType,
   inferRemoteMode,
@@ -79,6 +87,23 @@ describe("normalize helpers", () => {
     expect(stripHtml(null)).toBeNull();
     expect(stripHtml("   ")).toBeNull();
   });
+
+  it("strips entity-escaped html (DevGlobalJobs excerpts)", () => {
+    expect(stripHtml("&lt;p&gt;Hello &lt;b&gt;World&lt;/b&gt;&lt;/p&gt;")).toBe("Hello World");
+  });
+
+  it("maps free-text locations to DevGlobalJobs countries", () => {
+    expect(countryForLocation("Sydney, Australia")).toBe("au");
+    expect(countryForLocation("Melbourne")).toBe("au");
+    expect(countryForLocation("Cape Town, South Africa")).toBe("za");
+    expect(countryForLocation("Nairobi")).toBe("ke");
+    expect(countryForLocation("Lagos, Nigeria")).toBe("ng");
+    expect(countryForLocation("AU")).toBe("au");
+    expect(countryForLocation("Remote, Europe")).toBeNull();
+    expect(countryForLocation("Berlin")).toBeNull();
+    expect(countryForLocation(undefined)).toBeNull();
+    expect(countryForLocation("")).toBeNull();
+  });
 });
 
 describe("source adapters against captured fixtures", () => {
@@ -105,6 +130,36 @@ describe("source adapters against captured fixtures", () => {
 
   it("himalayas", async () => {
     expect(await assertWellFormed(himalayas, "himalayas.json")).toBeGreaterThan(0);
+  });
+
+  it("devglobaljobs", async () => {
+    expect(await assertWellFormed(devglobaljobs, "devglobaljobs.json")).toBeGreaterThan(0);
+  });
+
+  it("devglobaljobs searches by keyword globally and narrows by recognised place", async () => {
+    const seen: string[] = [];
+    const body = readFileSync(path.join(fixtureDir, "devglobaljobs.json"), "utf8");
+    const capture = (async (input: RequestInfo | URL) => {
+      seen.push(String(input));
+      return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+
+    await devglobaljobs.fetchJobs(
+      { terms: ["React", "TypeScript", "Node.js", "IgnoredFourth"] },
+      { fetchImpl: capture },
+    );
+    expect(seen[0]).toContain("search=React+TypeScript+Node.js");
+    expect(seen[0]).not.toContain("IgnoredFourth");
+    expect(seen[0]).not.toContain("country=");
+
+    await devglobaljobs.fetchJobs({ location: "Sydney, Australia" }, { fetchImpl: capture });
+    expect(seen[1]).toContain("country=au");
+  });
+
+  it("ashby defaults include the verified AU boards", () => {
+    const boards = DEFAULT_TARGETS.ashby.map((target) => target.board);
+    expect(boards).toContain("xero");
+    expect(boards).toContain("airwallex");
   });
 
   it("greenhouse exposes a direct application URL", async () => {

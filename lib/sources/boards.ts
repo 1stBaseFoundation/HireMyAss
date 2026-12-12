@@ -224,6 +224,100 @@ export const remoteok: JobSource = {
   },
 };
 
+// ------------------------------------------------------------ Dev Global Jobs
+interface DevGlobalJob {
+  id: number;
+  title: string;
+  organization?: string;
+  location?: string;
+  country?: string;
+  category?: string;
+  jobType?: string;
+  descriptionExcerpt?: string;
+  postedAt?: string;
+  url?: string;
+}
+
+/**
+ * Free-text location -> ISO country for the DevGlobalJobs `country` param.
+ * Country and city names we can recognise; anything else stays global
+ * (null) rather than guessing. Exported for tests.
+ */
+const COUNTRY_TERMS: Array<[string, string[]]> = [
+  ["au", ["australia", "australian", "sydney", "melbourne", "brisbane", "perth", "adelaide", "canberra", "hobart", "darwin", "gold coast"]],
+  ["nz", ["new zealand", "auckland", "wellington", "christchurch", "hamilton"]],
+  ["za", ["south africa", "cape town", "johannesburg", "pretoria", "durban"]],
+  ["ke", ["kenya", "nairobi", "mombasa"]],
+  ["ng", ["nigeria", "lagos", "abuja"]],
+  ["gh", ["ghana", "accra"]],
+  ["eg", ["egypt", "cairo", "alexandria"]],
+  ["ma", ["morocco", "casablanca", "rabat"]],
+  ["tz", ["tanzania", "dar es salaam", "arusha"]],
+  ["ug", ["uganda", "kampala"]],
+  ["et", ["ethiopia", "addis ababa"]],
+];
+const COUNTRY_CODES = new Set(COUNTRY_TERMS.map(([code]) => code));
+
+export function countryForLocation(location: string | null | undefined): string | null {
+  if (!location) return null;
+  const haystack = location.trim().toLowerCase();
+  if (!haystack) return null;
+  for (const [code, terms] of COUNTRY_TERMS) {
+    if (terms.some((term) => haystack.includes(term))) return code;
+  }
+  for (const token of haystack.split(/[^a-z]+/)) {
+    if (COUNTRY_CODES.has(token)) return token;
+  }
+  return null;
+}
+
+export const devglobaljobs: JobSource = {
+  id: "devglobaljobs",
+  label: "Dev Global Jobs",
+  homepage: "https://devglobaljobs.com",
+  // Their API terms require a visible "Powered by Dev Global Jobs" link and
+  // job links kept pointing at their listing pages (which `url` is).
+  attribution: "Powered by Dev Global Jobs — https://devglobaljobs.com",
+  ttlMs: 3 * 60 * 60 * 1000,
+  capabilities: {
+    employmentType: true,
+    region: true,
+    postedDate: true,
+    keywords: true,
+    requiresKey: false,
+  },
+  async fetchJobs(query: SearchQuery, ctx: FetchContext = {}) {
+    const params = new URLSearchParams({ limit: "100" });
+    const search = query.terms?.slice(0, 3).join(" ").trim();
+    if (search) params.set("search", search);
+    // Keyword-global by default: no country param unless the search itself
+    // names a place we can map confidently.
+    const country = countryForLocation(query.location);
+    if (country) params.set("country", country);
+
+    const json = await getJson<{ jobs?: DevGlobalJob[] }>(
+      `https://devglobaljobs.com/api/v1/jobs?${params.toString()}`,
+      ctx,
+    );
+    if (!json.jobs) throw new SourceError("devglobaljobs", "missing `jobs` array");
+
+    const jobs = json.jobs.map((job) => ({
+      source: "devglobaljobs",
+      sourceId: String(job.id),
+      title: cleanTitle(job.title),
+      company: cleanText(job.organization) || "Unknown",
+      location: cleanText(job.location) || null,
+      remoteMode: inferRemoteMode(null, job.location, job.category, job.title),
+      employmentType: inferEmploymentType(job.jobType, job.title, job.descriptionExcerpt),
+      description: stripHtml(job.descriptionExcerpt),
+      applyUrl: job.url || `https://devglobaljobs.com/jobs/detail/${job.id}`,
+      postedAt: toEpochMs(job.postedAt),
+      raw: job,
+    }));
+    return jobs;
+  },
+};
+
 // ---------------------------------------------------------------- Himalayas
 interface HimalayasJob {
   title: string;

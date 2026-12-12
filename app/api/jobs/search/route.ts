@@ -67,15 +67,23 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
 
   // ---- fetch (TTL-cached per source; only stale sources hit the network)
+  // Keyword-capable sources get the profile's leading terms so they can
+  // search globally (e.g. DevGlobalJobs) instead of returning a generic
+  // newest-first firehose. Ranking still runs against the full keyword set.
+  const terms = profile.keywords.slice(0, 3);
   let collect = null;
   const shouldFetch = options.refresh === true || countJobs(db) === 0;
   if (shouldFetch) {
     collect = await collectJobs(
-      { location: options.filters?.location, employmentTypes: options.filters?.employmentTypes },
+      {
+        terms,
+        location: options.filters?.location,
+        employmentTypes: options.filters?.employmentTypes,
+      },
       { sourceIds: options.sources, force: options.refresh === true },
     );
   } else {
-    collect = await collectJobs({}, { sourceIds: options.sources });
+    collect = await collectJobs({ terms }, { sourceIds: options.sources });
   }
 
   const result = searchJobs(

@@ -1,5 +1,5 @@
 import { ashbySource, DEFAULT_TARGETS, greenhouseSource, leverSource, type AtsTarget } from "./ats";
-import { arbeitnow, himalayas, jobicy, remoteok, remotive } from "./boards";
+import { arbeitnow, devglobaljobs, himalayas, jobicy, remoteok, remotive } from "./boards";
 import type { JobSource } from "./types";
 
 /**
@@ -12,6 +12,7 @@ export const SOURCES: JobSource[] = [
   jobicy,
   remoteok,
   himalayas,
+  devglobaljobs,
   greenhouseSource(DEFAULT_TARGETS.greenhouse),
   leverSource(DEFAULT_TARGETS.lever),
   ashbySource(DEFAULT_TARGETS.ashby),

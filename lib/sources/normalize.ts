@@ -21,7 +21,11 @@ const ENTITIES: Record<string, string> = {
 /** Boards return HTML in descriptions; we store readable text. */
 export function stripHtml(input: string | null | undefined): string | null {
   if (!input) return null;
-  const text = input
+  // Some boards (DevGlobalJobs excerpts) entity-escape their HTML, so tags
+  // arrive as &lt;p&gt;. Decode those two first or the tag stripping below
+  // would leave literal "<p>" text behind after entity decoding.
+  const decoded = input.replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+  const text = decoded
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|li|div|h[1-6])>/gi, "\n")
     .replace(/<[^>]+>/g, " ")

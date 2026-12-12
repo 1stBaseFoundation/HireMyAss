@@ -30,6 +30,10 @@ export const DEFAULT_TARGETS: Record<"greenhouse" | "lever" | "ashby", AtsTarget
   ashby: [
     { board: "ramp", company: "Ramp" },
     { board: "openai", company: "OpenAI" },
+    // Australian employers with AU-location roles on Ashby (verified live:
+    // both boards carry Sydney/Melbourne hybrid and on-site postings).
+    { board: "xero", company: "Xero" },
+    { board: "airwallex", company: "Airwallex" },
   ],
 };
 
