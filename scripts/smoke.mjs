@@ -7,8 +7,8 @@
  */
 import { readFileSync, existsSync } from "node:fs";
 
-const COORD = process.env.COORDINATOR_URL || "http://127.0.0.1:8081";
-const VLM = process.env.VISION_URL || "http://127.0.0.1:8082";
+const COORD = process.env.COORDINATOR_URL || "http://127.0.0.1:3011";
+const VLM = process.env.VISION_URL || "http://127.0.0.1:3012";
 const imagePath = process.argv[2];
 
 async function chat(url, model, messages, extra = {}) {

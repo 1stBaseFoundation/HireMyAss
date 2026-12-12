@@ -11,7 +11,7 @@
  *   npm run dev                      # in another terminal
  *   node scripts/import-one-pagers.mjs [baseUrl]
  *
- * Base URL defaults to $HIREMYASS_BASE_URL or http://localhost:3000.
+ * Base URL defaults to $HIREMYASS_BASE_URL or http://localhost:3010.
  * The label for each résumé is derived from its filename: "Matthew Tong -
  * Backend & Node.js Engineer.docx" becomes "Backend & Node.js Engineer".
  */
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dir = path.join(root, "One-Pager");
-const baseUrl = (process.argv[2] ?? process.env.HIREMYASS_BASE_URL ?? "http://localhost:3000").replace(
+const baseUrl = (process.argv[2] ?? process.env.HIREMYASS_BASE_URL ?? "http://localhost:3010").replace(
   /\/+$/,
   "",
 );

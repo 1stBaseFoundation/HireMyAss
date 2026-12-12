@@ -24,12 +24,12 @@ const cfg = {
   modelsDir: process.env.MODELS_DIR || path.join(ROOT, "Models"),
   llamaDir: process.env.LLAMA_DIR || path.join(ROOT, "llama"),
   coordinator: {
-    url: process.env.COORDINATOR_URL || "http://127.0.0.1:8081",
+    url: process.env.COORDINATOR_URL || "http://127.0.0.1:3011",
     model: process.env.COORDINATOR_MODEL || "Qwen3.5-4B-IQ4_XS.gguf",
     mmproj: "",
   },
   vision: {
-    url: process.env.VISION_URL || "http://127.0.0.1:8082",
+    url: process.env.VISION_URL || "http://127.0.0.1:3012",
     model: process.env.VISION_MODEL || "Qwen2.5-Omni-7B-Q4_K_M.gguf",
     mmproj: process.env.VISION_MMPROJ || "Qwen2.5-Omni-7B-mmproj-Q8_0.gguf",
   },

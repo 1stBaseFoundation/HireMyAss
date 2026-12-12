@@ -23,8 +23,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 
 | Port | Card | Role | Files | Key flags |
 |---|---|---|---|---|
-| 8081 | CUDA0 | Coordinator — chat→filters, résumé→JSON, `refine_profile` | `Qwen3.5-4B-IQ4_XS.gguf` (2.31 GB) | `--jinja`, ctx 16384 |
-| 8082 | CUDA1 | Vision / OCR — scanned PDFs, images | `Qwen2.5-Omni-7B-Q4_K_M.gguf` (4.36 GB) + `Qwen2.5-Omni-7B-mmproj-Q8_0.gguf` (1.44 GB) | `--mmproj`, `--image-min-tokens 1024`, ctx 12288 |
+| 3011 | CUDA0 | Coordinator — chat→filters, résumé→JSON, `refine_profile` | `Qwen3.5-4B-IQ4_XS.gguf` (2.31 GB) | `--jinja`, ctx 16384 |
+| 3012 | CUDA1 | Vision / OCR — scanned PDFs, images | `Qwen2.5-Omni-7B-Q4_K_M.gguf` (4.36 GB) + `Qwen2.5-Omni-7B-mmproj-Q8_0.gguf` (1.44 GB) | `--mmproj`, `--image-min-tokens 1024`, ctx 12288 |
 | — | — | Deterministic extractor (0 GPU, always on) | skills lexicon + heuristics | n/a |
 
 Retired: `qwen3-vl-4b-heretic.safetensors` — wrong container (llama.cpp loads GGUF only) and
@@ -77,7 +77,7 @@ Deliberately excluded: LinkedIn, Indeed, Glassdoor, Monster — ToS-prohibited a
 - [x] `package.json`, `tsconfig.json` (strict), `next.config.ts`, `postcss.config.mjs` (Tailwind v4)
 - [x] `app/layout.tsx`, `app/globals.css`, placeholder `app/page.tsx`
 - [x] `lib/env.ts` — typed env (ports, model paths, data dir) with sane defaults
-- [x] `scripts/preflight.mjs` — Node version, GGUF discovery + sizes, llama-server presence, `/health` of 8081 & 8082
+- [x] `scripts/preflight.mjs` — Node version, GGUF discovery + sizes, llama-server presence, `/health` of 3011 & 3012
 - [x] `scripts/servers.ps1` — launches both instances in the house style (`--load-mode none`, q8_0 KV cache, `--jinja`, `--flash-attn on`) with `--split-mode none` pinned to one card each
 - [x] **GATE 0** — `npm run build` clean · preflight finds both models · **`qwen3.5` arch loads on b11982** (tiny-ctx load test) · both `/health` → 200 · one image OCR round-trip returns text
 
@@ -113,7 +113,7 @@ Deliberately excluded: LinkedIn, Indeed, Glassdoor, Monster — ToS-prohibited a
 - [x] `lib/extract/skills.json` + `lib/extract/lexicon.ts` — **157 skills / 383 aliases** across 13 categories
 - [x] `lib/extract/deterministic.ts` — sectioning, titles, years, seniority, locations, weighted keywords
 - [x] `lib/llm/client.ts` — OpenAI-compatible wrapper: JSON-schema constrained, health probe, timeouts, `extractJson`
-- [x] `lib/extract/ocr.ts` — VLM OCR against :8082
+- [x] `lib/extract/ocr.ts` — VLM OCR against :3012
 - [x] `lib/extract/llm-extract.ts` — gap-fill only, zod-validated, never overwrites evidence
 - [x] `lib/extract/pipeline.ts` — orchestration with `allowLlm` / `allowOcr` switches for hermetic tests
 - [x] `app/api/resume/route.ts` — GET / POST / DELETE, 25 MB cap, extension + magic validation
@@ -225,8 +225,8 @@ review screen** (pin/prioritise/exclude), not more magic constants in the scorer
 ## Phase 7 — LLM coordination
 - [ ] `lib/llm/tools.ts` — `search_jobs`, `refine_profile`, `explain_match`, `mark_applied`, `ocr_resume`
 - [ ] `app/api/chat/route.ts` — tool loop, zod validation, one retry, deterministic NL→filter fallback
-- [ ] `lib/llm/sidecar.ts` — lazy spawn / idle-kill of the 8082 vision server
-- [ ] **GATE 7** — "contract React in Berlin this week, not ones I applied to" → correct filter object · chat still functional with 8081 down
+- [ ] `lib/llm/sidecar.ts` — lazy spawn / idle-kill of the 3012 vision server
+- [ ] **GATE 7** — "contract React in Berlin this week, not ones I applied to" → correct filter object · chat still functional with 3011 down
 
 ## Phase 8 — Hardening
 - [ ] Per-source failure isolation, timeouts, retries, graceful empty-cache UX

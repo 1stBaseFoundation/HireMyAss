@@ -65,7 +65,7 @@ npm install
 
 Copy-Item .env.example .env.local   # then edit DATA_DIR / ports if needed
 npm run preflight                   # checks node, sqlite, models, llama-server
-npm run dev                         # http://localhost:3000
+npm run dev                         # http://localhost:3010
 ```
 
 The app boots with **no models and no network** — it just parses more crudely and
@@ -86,8 +86,8 @@ node scripts/preflight.mjs --load-test   # also confirm each arch loads here
 
 | Role | Port | Model | Job |
 |---|---|---|---|
-| coordinator | 8081 | `Qwen3.5-4B-IQ4_XS.gguf` | chat → filters, résumé gap-fill |
-| vision | 8082 | `Qwen2.5-Omni-7B-Q4_K_M.gguf` + mmproj | OCR fallback for scanned PDFs |
+| coordinator | 3011 | `Qwen3.5-4B-IQ4_XS.gguf` | chat → filters, résumé gap-fill |
+| vision | 3012 | `Qwen2.5-Omni-7B-Q4_K_M.gguf` + mmproj | OCR fallback for scanned PDFs |
 
 ## Architecture
 
@@ -192,19 +192,19 @@ All routes are `nodejs` runtime and `force-dynamic`.
 
 ```powershell
 # 1. ingest a résumé
-curl.exe -s -X POST -F "file=@cv.pdf" http://localhost:3000/api/resume
+curl.exe -s -X POST -F "file=@cv.pdf" http://localhost:3010/api/resume
 
 # 2. search BEFORE confirming — this is the gate, and it is a 428
-Invoke-WebRequest http://localhost:3000/api/jobs/search -Method POST `
+Invoke-WebRequest http://localhost:3010/api/jobs/search -Method POST `
   -ContentType 'application/json' -Body '{}' -SkipHttpErrorCheck
 #   → 428 { "code": "PROFILE_NOT_CONFIRMED" }
 
 # 3. confirm (optionally editing fields the review screen showed you)
-Invoke-RestMethod http://localhost:3000/api/profile/confirm -Method POST `
+Invoke-RestMethod http://localhost:3010/api/profile/confirm -Method POST `
   -ContentType 'application/json' -Body '{"keywords":["React","TypeScript","Node.js"]}'
 
 # 4. search
-Invoke-RestMethod http://localhost:3000/api/jobs/search -Method POST `
+Invoke-RestMethod http://localhost:3010/api/jobs/search -Method POST `
   -ContentType 'application/json' `
   -Body '{"filters":{"remoteModes":["remote"],"postedWithinDays":3},"limit":10}'
 ```
@@ -237,12 +237,12 @@ entire catalogue.
 - Outbound traffic is limited to the eight job APIs. The résumé is never sent to
   them: ranking is local, and keyword queries are only used where a board
   supports server-side search.
-- The only non-local calls are to `127.0.0.1:8081` / `:8082`.
+- The only non-local calls are to `127.0.0.1:3011` / `:3012`.
 
 ## Scripts
 
 ```powershell
-npm run dev            # next dev on :3000
+npm run dev            # next dev on :3010
 npm run build          # next build
 npm start              # serve the build
 npm test               # vitest run

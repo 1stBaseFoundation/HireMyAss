@@ -34,13 +34,13 @@ export const env = {
   uploadDir: path.join(dataDir, "uploads"),
 
   coordinator: {
-    url: str(process.env.COORDINATOR_URL, "http://127.0.0.1:8081"),
+    url: str(process.env.COORDINATOR_URL, "http://127.0.0.1:3011"),
     /** Display label only — never a filesystem path. */
     label: str(process.env.COORDINATOR_LABEL, "qwen3.5-4b"),
   },
 
   vision: {
-    url: str(process.env.VISION_URL, "http://127.0.0.1:8082"),
+    url: str(process.env.VISION_URL, "http://127.0.0.1:3012"),
     label: str(process.env.VISION_LABEL, "qwen2.5-omni-7b"),
   },
 

@@ -1,7 +1,7 @@
 <#
   Launches the two llama-server instances, one per GPU.
     npm run servers            # both
-    npm run servers -- -Stop   # kill whatever holds 8081/8082
+    npm run servers -- -Stop   # kill whatever holds 3011/3012
   House style borrowed from /llama/Run.ps1: --load-mode none, q8_0 KV,
   flash-attn on. Difference: one model per card, so --split-mode none
   instead of --tensor-split (which would make the cards fight each other).
@@ -28,22 +28,22 @@ function Stop-OnPort([int]$Port) {
 }
 
 if ($Stop) {
-  Stop-OnPort 8081; Stop-OnPort 8082
-  Write-Host '  ports 8081/8082 released' -ForegroundColor Cyan
+  Stop-OnPort 3011; Stop-OnPort 3012
+  Write-Host '  ports 3011/3012 released' -ForegroundColor Cyan
   return
 }
 
 if (-not (Test-Path $Server)) { throw "llama-server.exe not found at $Server" }
 
 $Coordinator = @{
-  Port  = 8081
+  Port  = 3011
   Gpu   = 0
   Model = Join-Path $Models 'Qwen3.5-4B-IQ4_XS.gguf'
   Ctx   = 16384
   Temp  = '0.2'
 }
 $Vision = @{
-  Port   = 8082
+  Port   = 3012
   Gpu    = 1
   Model  = Join-Path $Models 'Qwen2.5-Omni-7B-Q4_K_M.gguf'
   Mmproj = Join-Path $Models 'Qwen2.5-Omni-7B-mmproj-Q8_0.gguf'
@@ -94,14 +94,14 @@ function Start-Llama {
 }
 
 Write-Host "`n  HireMyAss - llama-server`n" -ForegroundColor White
-Stop-OnPort 8081; Stop-OnPort 8082
+Stop-OnPort 3011; Stop-OnPort 3012
 
 Start-Llama -Spec $Coordinator -Alias 'coordinator' -LogPrefix 'coordinator' -Extra @('--top-k', '20', '--min-p', '0')
 Start-Llama -Spec $Vision -Alias 'vlm' -LogPrefix 'vision' -Extra @('--image-min-tokens', '1024')
 
 if ($NoWait) { exit 0 }
 
-foreach ($p in 8081, 8082) {
+foreach ($p in 3011, 3012) {
   $deadline = (Get-Date).AddMinutes(6)
   $ready = $false
   while ((Get-Date) -lt $deadline) {

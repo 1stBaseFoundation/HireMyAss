@@ -4,8 +4,8 @@ import { env } from "@/lib/env";
  * Thin OpenAI-compatible client for llama-server.
  *
  * Two servers, one per GPU:
- *   coordinator (:8081) — text, tool calling, JSON extraction
- *   vision      (:8082) — vision/OCR, loaded with --mmproj
+ *   coordinator (:3011) — text, tool calling, JSON extraction
+ *   vision      (:3012) — vision/OCR, loaded with --mmproj
  *
  * Everything degrades: a missing server must never break the app, because the
  * deterministic extractor already produces a usable profile without any model.

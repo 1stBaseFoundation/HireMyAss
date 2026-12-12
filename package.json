@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3000",
+    "dev": "next dev --port 3010",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --port 3010",
     "preflight": "node scripts/preflight.mjs",
     "servers": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/servers.ps1",
     "test": "vitest run",
