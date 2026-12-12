@@ -5,7 +5,12 @@ import { reconcileWithConfirmed } from "./reconcile";
 import { ocrPages } from "./ocr";
 import { rasterizePdf } from "./raster";
 import { extractText, type TextExtraction } from "./text";
-import { getProfile, saveProfile, type Profile } from "@/lib/db/profile";
+import {
+  createResume,
+  getResume,
+  updateResume,
+  type Profile,
+} from "@/lib/db/profile";
 import { getDb } from "@/lib/db";
 
 export interface IngestResult {
@@ -37,6 +42,25 @@ export interface IngestOptions {
   allowLlm?: boolean;
   /** Set false to skip OCR fallback entirely. Default true. */
   allowOcr?: boolean;
+  /**
+   * Re-parse this existing résumé in place. Omit (the default for a fresh
+   * upload) to create a new résumé alongside the others and make it active.
+   * Reconciliation against confirmed values only happens in this mode:
+   * carrying one résumé's confirmed facts into a different résumé would
+   * silently mix two documents.
+   */
+  resumeId?: number | null;
+  /** Display name for a newly created résumé. Defaults to headline/filename. */
+  label?: string | null;
+  /** Role a newly created résumé targets. Defaults to the parsed headline. */
+  targetRole?: string | null;
+  /** Activate the result. Default true for new résumés, false for re-parses. */
+  activate?: boolean;
+}
+
+function defaultLabel(filename: string, headline: string | null): string {
+  const stem = filename.replace(/\.[^.]+$/, "").trim();
+  return headline?.trim() || stem || "Résumé";
 }
 
 export async function ingestResume(
@@ -105,10 +129,21 @@ export async function ingestResume(
     notes.push(`missing: ${confidence.gaps.join(", ")}`);
   }
 
-  // A confirmed profile is user intent, not parser output: a re-upload keeps
-  // whatever the user already agreed to unless the new document contradicts it.
+  const db = getDb();
+
+  // A confirmed résumé is user intent, not parser output: re-parsing the same
+  // résumé keeps whatever the user already agreed to unless the new document
+  // contradicts it. A *fresh* upload starts clean — it is a different résumé,
+  // and inheriting another document's confirmed facts would corrupt it.
   // Confirmation itself is always withdrawn, which reopens the review screen.
-  const reconciled = reconcileWithConfirmed(getProfile(getDb()), enriched.profile, confidence);
+  const previous =
+    options.resumeId !== null && options.resumeId !== undefined
+      ? getResume(options.resumeId, db)
+      : null;
+  if (options.resumeId !== null && options.resumeId !== undefined && !previous) {
+    throw new Error(`résumé ${options.resumeId} not found`);
+  }
+  const reconciled = reconcileWithConfirmed(previous, enriched.profile, confidence);
   notes.push(...reconciled.notes);
   if (reconciled.carriedFields.length > 0) {
     notes.push(`kept confirmed: ${reconciled.carriedFields.join(", ")}`);
@@ -122,25 +157,37 @@ export async function ingestResume(
         ? "docx"
         : "plain";
 
-  const profile = saveProfile(
-    {
-      fullName: reconciled.values.fullName,
-      headline: reconciled.values.headline,
-      email: reconciled.values.email,
-      phone: reconciled.values.phone,
-      location: reconciled.values.location,
-      yearsExperience: reconciled.values.yearsExperience,
-      seniority: reconciled.values.seniority,
-      rawText: text,
-      keywords: reconciled.keywords,
-      titles: enriched.profile.titles,
-      locations: enriched.profile.locations,
-      sourceFile: filename,
-      parseMethod: method,
-    },
-    undefined,
-    { confidence: reconciled.confidence as unknown as Record<string, unknown> },
-  );
+  const input = {
+    fullName: reconciled.values.fullName,
+    headline: reconciled.values.headline,
+    email: reconciled.values.email,
+    phone: reconciled.values.phone,
+    location: reconciled.values.location,
+    yearsExperience: reconciled.values.yearsExperience,
+    seniority: reconciled.values.seniority,
+    rawText: text,
+    keywords: reconciled.keywords,
+    titles: enriched.profile.titles,
+    locations: enriched.profile.locations,
+    sourceFile: filename,
+    parseMethod: method,
+  };
+  const confidenceJson = reconciled.confidence as unknown as Record<string, unknown>;
+
+  const profile = previous?.id
+    ? updateResume(previous.id, input, db, {
+        confidence: confidenceJson,
+        label: options.label ?? undefined,
+        targetRole: options.targetRole ?? undefined,
+        activate: options.activate === true,
+      })
+    : createResume(input, db, {
+        confidence: confidenceJson,
+        label: options.label ?? defaultLabel(filename, reconciled.values.headline),
+        targetRole: options.targetRole ?? reconciled.values.headline,
+        activate: options.activate ?? true,
+      });
+  if (!profile) throw new Error("résumé vanished immediately after write");
 
   return {
     profile,

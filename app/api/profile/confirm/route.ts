@@ -4,7 +4,10 @@ import { getDb } from "@/lib/db";
 import {
   confirmProfile,
   getProfile,
-  saveProfile,
+  getResume,
+  normalizePreferredRemoteModes,
+  unconfirmProfile,
+  updateResume,
   toProfileInput,
 } from "@/lib/db/profile";
 import { defaultConfirmedKeywords } from "@/lib/extract/confidence";
@@ -19,8 +22,14 @@ export const dynamic = "force-dynamic";
  * This is the gate described in TODO.md "Review stage": nothing may search
  * against a draft parse. The body carries the *edited* values, so whatever the
  * user corrected on screen is exactly what ranking will use.
+ *
+ * With several résumés stored, the payload may name one via `resumeId`;
+ * omitting it confirms the active résumé. `preferredRemoteModes` is the
+ * work-arrangement choice made on the same screen: omit to keep the stored
+ * preference, send a list (possibly empty) to replace it.
  */
 const ConfirmSchema = z.object({
+  resumeId: z.number().int().positive().optional(),
   fullName: z.string().max(120).nullable().optional(),
   headline: z.string().max(200).nullable().optional(),
   email: z.string().max(200).nullable().optional(),
@@ -35,17 +44,12 @@ const ConfirmSchema = z.object({
   keywordPriority: z
     .record(z.string().max(60), z.enum(["pin", "normal", "soften"]))
     .optional(),
+  /** Work arrangement: any of remote / hybrid / onsite; [] = no preference. */
+  preferredRemoteModes: z.array(z.enum(["remote", "hybrid", "onsite"])).max(3).optional(),
 });
 
 export async function POST(request: Request) {
   const db = getDb();
-  const existing = getProfile(db);
-  if (!existing) {
-    return NextResponse.json(
-      { error: "no profile to confirm — upload a resume first" },
-      { status: 404 },
-    );
-  }
 
   let body: unknown = {};
   try {
@@ -63,8 +67,17 @@ export async function POST(request: Request) {
   }
 
   const edits = parsed.data;
+  const existing =
+    edits.resumeId !== undefined ? getResume(edits.resumeId, db) : getProfile(db);
+  if (!existing || existing.id === null) {
+    return NextResponse.json(
+      { error: "no profile to confirm — upload a resume first" },
+      { status: 404 },
+    );
+  }
+
   const base = toProfileInput(existing);
-  const { keywordPriority, ...fieldEdits } = edits;
+  const { keywordPriority, preferredRemoteModes, resumeId, ...fieldEdits } = edits;
 
   // An empty body means "confirm exactly what was parsed", and "exactly what
   // was parsed" excludes low-confidence terms — a model guess must never sneak
@@ -89,10 +102,22 @@ export async function POST(request: Request) {
     return true;
   });
 
-  saveProfile(merged, db, {
+  const modes =
+    preferredRemoteModes !== undefined
+      ? normalizePreferredRemoteModes(preferredRemoteModes)
+      : existing.preferredRemoteModes;
+  updateResume(existing.id, merged, db, {
+    // Confirming a specific résumé makes it the one search runs against.
+    activate: resumeId !== undefined,
     keywordPriority: keywordPriority ? normalizePriorities(keywordPriority) : undefined,
+    preferredRemoteModes: modes,
+    // The edited snapshot is about to be confirmed below; saving it must not
+    // first withdraw confirmation only for confirmProfile to re-add it — the
+    // net state is the same, but keepConfirmation preserves created->confirmed
+    // ordering semantics of a single save+confirm.
+    keepConfirmation: true,
   });
-  const confirmed = confirmProfile(db);
+  const confirmed = confirmProfile(db, existing.id);
 
   return NextResponse.json({ profile: confirmed });
 }
@@ -100,6 +125,11 @@ export async function POST(request: Request) {
 /** Withdraws confirmation, e.g. after uploading a different resume. */
 export async function DELETE() {
   const db = getDb();
-  db.prepare("UPDATE profile SET confirmed_at = NULL WHERE id = 1").run();
+  const profile = unconfirmProfile(db);
+  // Fallback for databases with résumés but no active flag set (defensive;
+  // unconfirmProfile already targets the oldest résumé in that case).
+  if (!profile) {
+    db.prepare("UPDATE resumes SET confirmed_at = NULL").run();
+  }
   return NextResponse.json({ profile: getProfile(db) });
 }

@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { ingestResume } from "@/lib/extract/pipeline";
-import { getProfile } from "@/lib/db/profile";
+import {
+  deleteResume,
+  getProfile,
+  getResume,
+  listResumeSummaries,
+} from "@/lib/db/profile";
 import { getDb } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -9,11 +14,18 @@ export const dynamic = "force-dynamic";
 const MAX_BYTES = 25 * 1024 * 1024;
 const ALLOWED = /\.(pdf|docx|txt|md)$/i;
 
-/** Current parsed profile, or null when nothing has been uploaded yet. */
+/**
+ * The active parsed résumé plus the full résumé list, so the review screen
+ * can render its switcher from one call. `profile` is null before the first
+ * upload.
+ */
 export async function GET() {
   try {
-    const profile = getProfile(getDb());
-    return NextResponse.json({ profile });
+    const db = getDb();
+    return NextResponse.json({
+      profile: getProfile(db),
+      resumes: listResumeSummaries(db),
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "failed to read profile" },
@@ -22,6 +34,15 @@ export async function GET() {
   }
 }
 
+/**
+ * Upload a résumé.
+ *
+ * By default the file becomes a *new* résumé and is made active (one-pagers
+ * for different roles sit side by side). Send a `resumeId` form field to
+ * re-parse that résumé in place instead — confirmed values are then
+ * reconciled, exactly as a re-upload used to behave. Optional `label` and
+ * `targetRole` fields name a new résumé.
+ */
 export async function POST(request: Request) {
   let form: FormData;
   try {
@@ -53,9 +74,33 @@ export async function POST(request: Request) {
     );
   }
 
+  const labelRaw = form.get("label");
+  const targetRoleRaw = form.get("targetRole");
+  const resumeIdRaw = form.get("resumeId");
+  const label = typeof labelRaw === "string" && labelRaw.trim() ? labelRaw.trim().slice(0, 120) : null;
+  const targetRole =
+    typeof targetRoleRaw === "string" && targetRoleRaw.trim()
+      ? targetRoleRaw.trim().slice(0, 200)
+      : null;
+
+  let resumeId: number | null = null;
+  if (typeof resumeIdRaw === "string" && resumeIdRaw.trim()) {
+    resumeId = Number.parseInt(resumeIdRaw, 10);
+    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+      return NextResponse.json({ error: "invalid `resumeId` field" }, { status: 400 });
+    }
+    if (!getResume(resumeId, getDb())) {
+      return NextResponse.json({ error: `résumé ${resumeId} not found` }, { status: 404 });
+    }
+  }
+
   try {
     const buffer = new Uint8Array(await file.arrayBuffer());
-    const result = await ingestResume(buffer, file.name);
+    const result = await ingestResume(buffer, file.name, {
+      resumeId,
+      label,
+      targetRole,
+    });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     return NextResponse.json(
@@ -67,11 +112,27 @@ export async function POST(request: Request) {
   }
 }
 
-/** Clears the stored profile — the resume is the user's to delete. */
-export async function DELETE() {
+/**
+ * Deletes one résumé — the active one by default, or `?id=<n>` for a specific
+ * résumé. When the active résumé goes away the oldest remaining one is
+ * promoted, so there is always a definite search target while résumés remain.
+ */
+export async function DELETE(request: Request) {
   try {
-    getDb().prepare("DELETE FROM profile WHERE id = 1").run();
-    return NextResponse.json({ ok: true });
+    const db = getDb();
+    const idParam = new URL(request.url).searchParams.get("id");
+    const targetId = idParam !== null ? Number.parseInt(idParam, 10) : null;
+    if (idParam !== null && (targetId === null || !Number.isInteger(targetId) || targetId <= 0)) {
+      return NextResponse.json({ error: "invalid `id` query parameter" }, { status: 400 });
+    }
+
+    const active = getProfile(db);
+    const id = targetId ?? active?.id ?? null;
+    if (id === null) {
+      return NextResponse.json({ ok: true });
+    }
+    const deleted = deleteResume(id, db);
+    return NextResponse.json({ ok: true, deleted, deletedId: id });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "failed to clear profile" },

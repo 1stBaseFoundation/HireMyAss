@@ -171,7 +171,7 @@ describe("priority persistence", () => {
     const db = openDatabase(":memory:");
     migrate(db);
     saveProfile(input, db);
-    db.prepare(`UPDATE profile SET keyword_priority_json = ? WHERE id = 1`).run(
+    db.prepare(`UPDATE resumes SET keyword_priority_json = ? WHERE is_active = 1`).run(
       JSON.stringify({ React: "pin", Docker: "loud", TypeScript: "normal" }),
     );
 

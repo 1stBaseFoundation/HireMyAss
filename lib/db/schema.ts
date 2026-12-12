@@ -7,8 +7,13 @@
  *
  * v3 adds user-defined keyword priority (pin / soften), the review-screen
  * control that replaces the uniform keyword weighting of Phase 4.
+ *
+ * v4 adds multi-résumé support: several independently parsed/confirmed
+ * one-pagers in `resumes`, exactly one active at a time (partial unique
+ * index). The active résumé drives search. The legacy single-row `profile`
+ * table is kept (not dropped) and seeded into `resumes` on upgrade.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA_SQL = /* sql */ `
 PRAGMA journal_mode = WAL;
@@ -38,6 +43,40 @@ CREATE TABLE IF NOT EXISTS profile (
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
 );
+
+-- v4: many résumés, one active. Each row mirrors the profile shape plus a
+-- label/target role and the work-arrangement preference chosen at review.
+-- The profile table above is legacy: kept so existing databases upgrade losslessly.
+CREATE TABLE IF NOT EXISTS resumes (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  label           TEXT,
+  target_role     TEXT,
+  full_name       TEXT,
+  headline        TEXT,
+  email           TEXT,
+  phone           TEXT,
+  location        TEXT,
+  years_experience REAL,
+  seniority       TEXT,
+  raw_text        TEXT NOT NULL,
+  keywords_json   TEXT NOT NULL DEFAULT '[]',
+  titles_json     TEXT NOT NULL DEFAULT '[]',
+  locations_json  TEXT NOT NULL DEFAULT '[]',
+  source_file     TEXT,
+  parse_method    TEXT,
+  confirmed_at    INTEGER,
+  confidence_json TEXT NOT NULL DEFAULT '{}',
+  keyword_priority_json TEXT NOT NULL DEFAULT '{}',
+  -- v4: {"remote","hybrid"} chosen on the review screen; [] = no preference.
+  preferred_remote_modes_json TEXT NOT NULL DEFAULT '[]',
+  is_active       INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+
+-- At most one active résumé, enforced by the database itself.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_resumes_one_active ON resumes (is_active) WHERE is_active = 1;
+CREATE INDEX IF NOT EXISTS idx_resumes_active ON resumes (is_active);
 
 -- Canonical job rows. One row per real-world posting, deduped across sources.
 CREATE TABLE IF NOT EXISTS jobs (

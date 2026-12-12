@@ -52,7 +52,63 @@ function ensureColumn(
  * Applies the schema. Written to be safe to run on every boot: all statements
  * are CREATE ... IF NOT EXISTS and the version bump only happens on change.
  */
+/**
+ * v3 -> v4: seed `resumes` from the legacy single-row `profile`, once.
+ *
+ * Gated on the pre-upgrade `user_version` so it runs only on the upgrade boot:
+ * if the user later deletes every résumé, a restart must not resurrect the
+ * legacy row. The legacy table itself is left untouched.
+ */
+function seedResumesFromLegacyProfile(db: DatabaseSync): void {
+  const count = db.prepare("SELECT COUNT(*) AS n FROM resumes").get() as { n: number };
+  if (Number(count.n) > 0) return;
+
+  const legacy = db.prepare("SELECT * FROM profile WHERE id = 1").get() as
+    | Record<string, unknown>
+    | undefined;
+  if (!legacy) return;
+
+  const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
+  const num = (value: unknown): number | null => (typeof value === "number" ? value : null);
+  const sourceFile = text(legacy.source_file);
+  const stem = sourceFile?.replace(/\.[^.]+$/, "").trim();
+  const ts = nowMs();
+
+  db.prepare(
+    `INSERT INTO resumes (
+       label, target_role, full_name, headline, email, phone, location,
+       years_experience, seniority, raw_text, keywords_json, titles_json,
+       locations_json, source_file, parse_method, confirmed_at, confidence_json,
+       keyword_priority_json, preferred_remote_modes_json, is_active, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 1, ?, ?)`,
+  ).run(
+    stem ? stem : "Primary résumé",
+    text(legacy.headline),
+    text(legacy.full_name),
+    text(legacy.headline),
+    text(legacy.email),
+    text(legacy.phone),
+    text(legacy.location),
+    num(legacy.years_experience),
+    text(legacy.seniority),
+    String(legacy.raw_text ?? ""),
+    String(legacy.keywords_json ?? "[]"),
+    String(legacy.titles_json ?? "[]"),
+    String(legacy.locations_json ?? "[]"),
+    sourceFile,
+    text(legacy.parse_method),
+    num(legacy.confirmed_at),
+    String(legacy.confidence_json ?? "{}"),
+    String(legacy.keyword_priority_json ?? "{}"),
+    Number(legacy.created_at ?? ts),
+    Number(legacy.updated_at ?? ts),
+  );
+}
+
 export function migrate(db: DatabaseSync): void {
+  const before = (db.prepare("PRAGMA user_version").get() as { user_version?: number } | undefined)
+    ?.user_version;
+
   db.exec(SCHEMA_SQL);
 
   // v1 -> v2: the review gate.
@@ -67,9 +123,24 @@ export function migrate(db: DatabaseSync): void {
     "keyword_priority_json TEXT NOT NULL DEFAULT '{}'",
   );
 
-  const current = (db.prepare("PRAGMA user_version").get() as { user_version?: number } | undefined)
-    ?.user_version;
-  if (current !== SCHEMA_VERSION) {
+  // v4: résumés table is created by SCHEMA_SQL; keep the runner idempotent
+  // for databases that somehow have a partial resumes table.
+  ensureColumn(db, "resumes", "label", "label TEXT");
+  ensureColumn(db, "resumes", "target_role", "target_role TEXT");
+  ensureColumn(
+    db,
+    "resumes",
+    "preferred_remote_modes_json",
+    "preferred_remote_modes_json TEXT NOT NULL DEFAULT '[]'",
+  );
+  ensureColumn(db, "resumes", "is_active", "is_active INTEGER NOT NULL DEFAULT 0");
+
+  // v3 -> v4: one-time seed from the legacy profile row.
+  if ((before ?? 0) < 4) {
+    seedResumesFromLegacyProfile(db);
+  }
+
+  if (before !== SCHEMA_VERSION) {
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
 }

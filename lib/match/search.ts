@@ -64,12 +64,25 @@ export function searchJobs(
   const { filters = {}, strictMode = false, limit = 100, minScore = 0 } = request;
   const ranking = profileToRanking(profile);
 
+  // Work arrangement confirmed on the review screen acts as the default
+  // remote-mode filter. An explicit per-request choice still wins, so a
+  // one-off search can widen or override the résumé's standing preference.
+  // Jobs whose arrangement is unknown keep passing either way (see
+  // matchesFilters) — a preference must not hide unlabelled listings.
+  const effectiveRemoteModes =
+    filters.remoteModes && filters.remoteModes.length > 0
+      ? filters.remoteModes
+      : profile.preferredRemoteModes && profile.preferredRemoteModes.length > 0
+        ? profile.preferredRemoteModes
+        : filters.remoteModes;
+  const effectiveFilters: JobFilters = { ...filters, remoteModes: effectiveRemoteModes };
+
   const all = listJobsWithStatus(db);
   const visible = all.filter((job) => isStatusVisible(job.status, strictMode));
   const hiddenByStatus = all.length - visible.length;
 
   const merged = mergeAcrossSources(visible);
-  const filtered = merged.filter((job) => matchesFilters(job, filters, now));
+  const filtered = merged.filter((job) => matchesFilters(job, effectiveFilters, now));
 
   const idf = buildIdf(filtered, ranking.keywords);
 

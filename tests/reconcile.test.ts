@@ -21,6 +21,9 @@ function parse(text = TEXT) {
 
 function previous(overrides: Partial<Profile> = {}): Profile {
   return {
+    id: 1,
+    label: "Primary résumé",
+    targetRole: null,
     fullName: "Jane Q Doe",
     headline: "Senior Developer",
     email: "jane.doe@example.test",
@@ -37,6 +40,8 @@ function previous(overrides: Partial<Profile> = {}): Profile {
     confirmedAt: 1_700_000_000_000,
     confidence: {},
     keywordPriority: { React: "pin" },
+    preferredRemoteModes: [],
+    isActive: true,
     createdAt: 1,
     updatedAt: 2,
     ...overrides,

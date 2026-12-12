@@ -68,11 +68,14 @@ describe("pipeline robustness", () => {
       allowOcr: false,
     });
     expect(initial.profile.email).toBe("jane.doe@example.com");
+    expect(initial.profile.id).not.toBeNull();
 
     const { confirmProfile } = await import("@/lib/db/profile");
     confirmProfile();
 
-    // A different document: no contact block, different skills.
+    // A different document: no contact block, different skills. Re-parsing
+    // the *same* résumé (resumeId) is what reconciles against confirmed
+    // values; a fresh upload would start clean as a separate résumé.
     const second = [
       "Jane Q Doe",
       "Skills:",
@@ -85,7 +88,9 @@ describe("pipeline robustness", () => {
     const result = await ingestResume(new TextEncoder().encode(second), "second.txt", {
       allowLlm: false,
       allowOcr: false,
+      resumeId: initial.profile.id,
     });
+    expect(result.profile.id).toBe(initial.profile.id);
 
     // The confirmed email survives, the review gate reopens, and the note says why.
     expect(result.profile.email).toBe("jane.doe@example.com");

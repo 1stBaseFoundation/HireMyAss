@@ -39,7 +39,14 @@ describe("schema", () => {
       .all()
       .map((r) => String((r as { name: string }).name));
     expect(tables).toEqual(
-      expect.arrayContaining(["applications", "job_status", "jobs", "profile", "source_runs"]),
+      expect.arrayContaining([
+        "applications",
+        "job_status",
+        "jobs",
+        "profile",
+        "resumes",
+        "source_runs",
+      ]),
     );
     db.close();
   });
@@ -169,6 +176,54 @@ describe("profile", () => {
 
     updateProfileKeywords(["TypeScript"], db);
     expect(getProfile(db)!.keywords).toEqual(["TypeScript"]);
+    db.close();
+  });
+
+  it("seeds resumes from a legacy v3 profile exactly once", () => {
+    const db = openDatabase(":memory:");
+    // Simulate a v3 database: legacy profile table with a confirmed row,
+    // user_version 3, and no resumes table yet.
+    db.exec(`CREATE TABLE profile (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      full_name TEXT, headline TEXT, email TEXT, phone TEXT, location TEXT,
+      years_experience REAL, seniority TEXT, raw_text TEXT NOT NULL,
+      keywords_json TEXT NOT NULL DEFAULT '[]', titles_json TEXT NOT NULL DEFAULT '[]',
+      locations_json TEXT NOT NULL DEFAULT '[]', source_file TEXT, parse_method TEXT,
+      confirmed_at INTEGER, confidence_json TEXT NOT NULL DEFAULT '{}',
+      keyword_priority_json TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+    db.exec("PRAGMA user_version = 3");
+    db.prepare(
+      `INSERT INTO profile (id, full_name, headline, email, raw_text, keywords_json,
+        titles_json, locations_json, source_file, parse_method, confirmed_at,
+        keyword_priority_json, created_at, updated_at)
+       VALUES (1, 'Jane Doe', 'Senior Developer', 'jane@example.test', 'cv text',
+        '["React"]', '["Senior Developer"]', '["Berlin"]', 'jane-cv.pdf', 'pdf-text',
+        1700000000000, '{"React":"pin"}', 1000, 2000)`,
+    ).run();
+
+    migrate(db);
+
+    const seeded = getProfile(db)!;
+    expect(seeded).not.toBeNull();
+    expect(seeded.fullName).toBe("Jane Doe");
+    expect(seeded.keywords).toEqual(["React"]);
+    expect(seeded.keywordPriority).toEqual({ React: "pin" });
+    expect(seeded.confirmedAt).toBe(1_700_000_000_000);
+    expect(seeded.isActive).toBe(true);
+    expect(seeded.label).toBe("jane-cv");
+    expect(seeded.preferredRemoteModes).toEqual([]);
+
+    // Re-running migrate must not duplicate the seed.
+    migrate(db);
+    const count = db.prepare("SELECT COUNT(*) AS n FROM resumes").get() as { n: number };
+    expect(Number(count.n)).toBe(1);
+
+    // The legacy table is preserved, not dropped.
+    const legacy = db.prepare("SELECT id FROM profile WHERE id = 1").get() as
+      | { id: number }
+      | undefined;
+    expect(legacy?.id).toBe(1);
     db.close();
   });
 });

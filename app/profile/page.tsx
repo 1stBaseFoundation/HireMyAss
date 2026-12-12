@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type {
   ConfidenceField,
@@ -40,7 +41,12 @@ const PROVENANCE_LABEL: Record<string, string> = {
   missing: "not stated",
 };
 
+type RemoteModeChoice = "remote" | "hybrid" | "onsite";
+
 interface ProfilePayload {
+  id: number | null;
+  label: string | null;
+  targetRole: string | null;
   fullName: string | null;
   headline: string | null;
   email: string | null;
@@ -55,7 +61,26 @@ interface ProfilePayload {
   parseMethod: string | null;
   confirmedAt: number | null;
   keywordPriority: Record<string, KeywordPriority>;
+  preferredRemoteModes: RemoteModeChoice[];
+  isActive: boolean;
 }
+
+interface ResumeSummaryPayload {
+  id: number;
+  label: string | null;
+  targetRole: string | null;
+  headline: string | null;
+  sourceFile: string | null;
+  confirmedAt: number | null;
+  preferredRemoteModes: RemoteModeChoice[];
+  isActive: boolean;
+}
+
+const WORK_ARRANGEMENTS: Array<{ key: RemoteModeChoice; label: string; hint: string }> = [
+  { key: "remote", label: "Remote", hint: "fully remote roles" },
+  { key: "hybrid", label: "Hybrid", hint: "part office, part home" },
+  { key: "onsite", label: "On-site", hint: "office-based roles" },
+];
 
 interface IngestNotes {
   notes?: string[];
@@ -75,7 +100,10 @@ function emptyDraft(profile: ProfilePayload): Record<EditableField, string> {
 }
 
 export default function ProfileReviewPage() {
+  const router = useRouter();
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
+  const [resumes, setResumes] = useState<ResumeSummaryPayload[]>([]);
+  const [preferredModes, setPreferredModes] = useState<RemoteModeChoice[]>([]);
   const [confidence, setConfidence] = useState<ProfileConfidence | null>(null);
   const [draft, setDraft] = useState<Record<EditableField, string> | null>(null);
   const [keywords, setKeywords] = useState<string[]>([]);
@@ -90,6 +118,7 @@ export default function ProfileReviewPage() {
 
   function adopt(payload: ProfilePayload, grade: ProfileConfidence | null) {
     setProfile(payload);
+    setPreferredModes(payload.preferredRemoteModes ?? []);
     setConfidence(grade);
     setDraft(emptyDraft(payload));
     setKeywords(payload.keywords);
@@ -108,13 +137,16 @@ export default function ProfileReviewPage() {
       const body = (await response.json()) as {
         profile: ProfilePayload | null;
         confidence: ProfileConfidence | null;
+        resumes?: ResumeSummaryPayload[];
         error?: string;
       };
       if (!response.ok) throw new Error(body.error ?? "could not load the profile");
+      setResumes(body.resumes ?? []);
       if (body.profile) adopt(body.profile, body.confidence);
       else {
         setProfile(null);
         setConfidence(null);
+        setPreferredModes([]);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -137,24 +169,79 @@ export default function ProfileReviewPage() {
     (keyword) => !excluded.some((item) => item.toLowerCase() === keyword.toLowerCase()),
   );
 
-  async function upload(file: File) {
+  /**
+   * "create" adds a new résumé alongside the others and makes it active;
+   * "replace" re-parses the active résumé in place, reconciling against what
+   * was previously confirmed for that same document.
+   */
+  async function upload(file: File, mode: "create" | "replace" = "create") {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
       const form = new FormData();
       form.append("file", file);
+      if (mode === "replace" && profile?.id !== null && profile?.id !== undefined) {
+        form.append("resumeId", String(profile.id));
+      }
       const response = await fetch("/api/resume", { method: "POST", body: form });
       const body = (await response.json()) as IngestNotes & { error?: string };
       if (!response.ok) throw new Error(body.error ?? "upload failed");
       setIngestNotes([...(body.notes ?? []), ...(body.warnings ?? [])]);
-      setMessage("Résumé parsed. Review the claims below before searching.");
+      setMessage(
+        mode === "replace"
+          ? "Résumé re-parsed. Review the claims below before searching."
+          : "Résumé parsed and set active. Review the claims below before searching.",
+      );
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function switchResume(id: number) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    setIngestNotes([]);
+    try {
+      const response = await fetch(`/api/resumes/${id}/activate`, { method: "POST" });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "could not switch résumé");
+      setMessage("Active résumé switched. Search runs against it once it is confirmed.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeResume(id: number, label: string) {
+    if (!window.confirm(`Delete “${label}”? This cannot be undone.`)) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    setIngestNotes([]);
+    try {
+      const response = await fetch(`/api/resumes/${id}`, { method: "DELETE" });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(body.error ?? "could not delete résumé");
+      setMessage("Résumé deleted.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleWorkArrangement(mode: RemoteModeChoice) {
+    setPreferredModes((current) =>
+      current.includes(mode) ? current.filter((item) => item !== mode) : [...current, mode],
+    );
   }
 
   function toggleKeyword(keyword: string) {
@@ -194,6 +281,7 @@ export default function ProfileReviewPage() {
 
     const years = draft.yearsExperience.trim();
     const payload = {
+      ...(profile.id !== null ? { resumeId: profile.id } : {}),
       fullName: draft.fullName.trim() || null,
       headline: draft.headline.trim() || null,
       email: draft.email.trim() || null,
@@ -205,6 +293,7 @@ export default function ProfileReviewPage() {
       titles: profile.titles,
       locations: profile.locations,
       keywordPriority: priorities,
+      preferredRemoteModes: preferredModes,
     };
 
     try {
@@ -220,7 +309,10 @@ export default function ProfileReviewPage() {
       };
       if (!response.ok) throw new Error(body.error ?? "could not confirm the profile");
       if (body.profile) adopt(body.profile, confidence);
-      setMessage("Profile confirmed. Search is unlocked.");
+      // Confirmation is the end of the review flow: head home, where search
+      // is unlocked, instead of leaving the user on a button that appears
+      // to do nothing on repeat clicks.
+      router.push("/");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -319,6 +411,92 @@ export default function ProfileReviewPage() {
             )}
           </section>
 
+          <section className="rounded-xl border border-ink-700 bg-ink-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-4 py-3">
+              <h2 className="text-sm font-medium uppercase tracking-wider text-ink-400">
+                Résumés
+              </h2>
+              <label className="cursor-pointer rounded-lg border border-ink-700 px-3 py-1.5 text-xs text-ink-200 hover:border-ink-600">
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md"
+                  disabled={busy}
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void upload(file, "create");
+                  }}
+                />
+                Add a résumé
+              </label>
+            </div>
+            <ul className="divide-y divide-ink-800">
+              {resumes.map((resume) => {
+                const displayName =
+                  resume.label ||
+                  resume.targetRole ||
+                  resume.headline ||
+                  resume.sourceFile ||
+                  `Résumé #${resume.id}`;
+                return (
+                  <li
+                    key={resume.id}
+                    className="flex flex-wrap items-center gap-3 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm text-ink-50">{displayName}</span>
+                      <span className="text-xs text-ink-400">
+                        {resume.sourceFile ?? "no file recorded"}
+                        {resume.preferredRemoteModes.length > 0
+                          ? ` · ${resume.preferredRemoteModes.join(", ")}`
+                          : ""}
+                      </span>
+                    </div>
+                    {resume.isActive && (
+                      <span className="rounded-full border border-lime-400/40 bg-lime-400/10 px-2 py-0.5 text-xs text-lime-400">
+                        active
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-xs ${
+                        resume.confirmedAt
+                          ? "border-lime-400/40 bg-lime-400/10 text-lime-400"
+                          : "border-amber-400/40 bg-amber-400/10 text-amber-400"
+                      }`}
+                    >
+                      {resume.confirmedAt ? "confirmed" : "draft"}
+                    </span>
+                    {!resume.isActive && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void switchResume(resume.id)}
+                        className="rounded-lg border border-ink-700 px-3 py-1.5 text-xs text-ink-200 hover:border-ink-600 disabled:opacity-50"
+                      >
+                        Switch to this
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeResume(resume.id, displayName)}
+                      className="rounded-lg border border-ink-700 px-3 py-1.5 text-xs text-rose-400 hover:border-rose-400/40 disabled:opacity-50"
+                    >
+                      Delete
+                    </button>
+                  </li>
+                );
+              })}
+              {resumes.length === 0 && (
+                <li className="px-4 py-3 text-sm text-ink-400">No résumés stored yet.</li>
+              )}
+            </ul>
+            <p className="border-t border-ink-800 px-4 py-3 text-xs text-ink-400">
+              The active résumé is the only one search runs against. Each résumé keeps its own
+              confirmation — switching to an unconfirmed one locks search until you review it.
+            </p>
+          </section>
+
           {ingestNotes.length > 0 && (
             <ul className="space-y-1 rounded-lg border border-ink-700 bg-ink-900 px-4 py-3 font-mono text-xs text-ink-400">
               {ingestNotes.map((note) => (
@@ -372,6 +550,46 @@ export default function ProfileReviewPage() {
               </div>
             </section>
           )}
+
+          <section className="rounded-xl border border-ink-700 bg-ink-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-4 py-3">
+              <h2 className="text-sm font-medium uppercase tracking-wider text-ink-400">
+                Work arrangement
+              </h2>
+              <p className="text-xs text-ink-400">
+                Saved with this résumé when you confirm
+              </p>
+            </div>
+            <div className="flex flex-col gap-3 px-4 py-4">
+              <div className="flex flex-wrap gap-2">
+                {WORK_ARRANGEMENTS.map(({ key, label, hint }) => {
+                  const selected = preferredModes.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={selected}
+                      title={hint}
+                      onClick={() => toggleWorkArrangement(key)}
+                      className={`rounded-full border px-4 py-1.5 text-sm ${
+                        selected
+                          ? "border-lime-400/40 bg-lime-400/10 text-lime-400"
+                          : "border-ink-700 bg-ink-850 text-ink-200 hover:border-ink-600"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-ink-400">
+                {preferredModes.length === 0
+                  ? "No preference — every arrangement is shown."
+                  : `Search will only show ${preferredModes.join(", ")} roles. Jobs whose arrangement isn't stated are kept, so unlabelled listings stay discoverable.`}{" "}
+                An explicit filter on a single search still overrides this.
+              </p>
+            </div>
+          </section>
 
           <section className="rounded-xl border border-ink-700 bg-ink-900">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-4 py-3">
@@ -491,10 +709,10 @@ export default function ProfileReviewPage() {
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
-                  if (file) void upload(file);
+                  if (file) void upload(file, "replace");
                 }}
               />
-              Re-upload résumé
+              Re-upload active résumé
             </label>
           </section>
 

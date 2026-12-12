@@ -53,6 +53,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  db.exec("DELETE FROM resumes");
   db.exec("DELETE FROM profile");
 });
 
@@ -167,5 +168,58 @@ describe("review API", () => {
       }),
     );
     expect(response.status).toBe(400);
+  });
+
+  it("persists the confirmed work-arrangement preference", async () => {
+    seedDraft();
+
+    const response = await routes.confirm.POST(
+      post("http://test/api/profile/confirm", {
+        preferredRemoteModes: ["remote", "hybrid"],
+      }),
+    );
+    expect(response.status).toBe(200);
+
+    const stored = getProfile(db)!;
+    expect(stored.confirmedAt).not.toBeNull();
+    expect(stored.preferredRemoteModes).toEqual(["remote", "hybrid"]);
+  });
+
+  it("keeps the stored preference when a confirm omits it, and clears it on an explicit empty list", async () => {
+    seedDraft();
+    await routes.confirm.POST(
+      post("http://test/api/profile/confirm", { preferredRemoteModes: ["onsite"] }),
+    );
+    expect(getProfile(db)!.preferredRemoteModes).toEqual(["onsite"]);
+
+    // Re-confirming a different résumé snapshot without the field must not
+    // silently drop the user's standing preference.
+    const again = await routes.confirm.POST(post("http://test/api/profile/confirm", {}));
+    expect(again.status).toBe(200);
+    expect(getProfile(db)!.preferredRemoteModes).toEqual(["onsite"]);
+
+    const cleared = await routes.confirm.POST(
+      post("http://test/api/profile/confirm", { preferredRemoteModes: [] }),
+    );
+    expect(cleared.status).toBe(200);
+    expect(getProfile(db)!.preferredRemoteModes).toEqual([]);
+  });
+
+  it("rejects an unknown work-arrangement value", async () => {
+    seedDraft();
+    const response = await routes.confirm.POST(
+      post("http://test/api/profile/confirm", {
+        preferredRemoteModes: ["anywhere"],
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("reports 404 when confirming with an unknown resumeId", async () => {
+    seedDraft();
+    const response = await routes.confirm.POST(
+      post("http://test/api/profile/confirm", { resumeId: 999_999 }),
+    );
+    expect(response.status).toBe(404);
   });
 });
