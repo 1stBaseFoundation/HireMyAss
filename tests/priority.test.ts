@@ -53,10 +53,17 @@ const commsJob = job({
   description: "Internal communication.",
 });
 
+const typescriptJob = job({
+  id: 3,
+  title: "TypeScript Developer",
+  description: "Frontend work in TypeScript.",
+});
+
 /** Fixed IDF so the comparison is about priority, not corpus statistics. */
 const IDF = new Map([
   ["react", 1],
   ["communication", 1],
+  ["typescript", 1],
 ]);
 
 describe("priority map", () => {
@@ -108,20 +115,24 @@ describe("priority changes the ranking", () => {
   });
 
   it("softens a term without hiding it as evidence", () => {
-    const softened = scoreJob(commsJob, profile({ keywordPriority: { React: "soften" } }), {
-      idf: IDF,
-      titleMultiplier: 5,
-      now: NOW,
-    });
-    const reactSoftened = scoreJob(reactJob, profile({ keywordPriority: { React: "soften" } }), {
-      idf: IDF,
-      titleMultiplier: 5,
-      now: NOW,
-    });
+    // The comparison term is another hard skill (TypeScript): Communication
+    // would no longer serve here because soft-category terms now rank in
+    // their own tiny bucket regardless of priority.
+    const priorities = { React: "soften" as const };
+    const typescriptNormal = scoreJob(
+      typescriptJob,
+      profile({ keywords: ["React", "TypeScript"], keywordPriority: priorities }),
+      { idf: IDF, titleMultiplier: 5, now: NOW },
+    );
+    const reactSoftened = scoreJob(
+      reactJob,
+      profile({ keywords: ["React", "TypeScript"], keywordPriority: priorities }),
+      { idf: IDF, titleMultiplier: 5, now: NOW },
+    );
 
     // The softened React job still matches React — it just stops dominating.
     expect(reactSoftened.matchedKeywords).toContain("React");
-    expect(softened.score).toBeGreaterThan(reactSoftened.score);
+    expect(typescriptNormal.score).toBeGreaterThan(reactSoftened.score);
   });
 
   it("leaves scoring untouched when no priorities are set", () => {

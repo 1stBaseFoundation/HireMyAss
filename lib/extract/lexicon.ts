@@ -96,3 +96,29 @@ export function canonicalSkill(input: string): string {
 export function skillCategory(canonical: string): string | null {
   return SKILLS.find((s) => s.canonical.toLowerCase() === canonical.toLowerCase())?.category ?? null;
 }
+
+const BY_NAME = new Map<string, SkillEntry>();
+for (const entry of SKILLS) {
+  BY_NAME.set(entry.canonical.toLowerCase(), entry);
+  for (const alias of entry.aliases) BY_NAME.set(alias, entry);
+}
+
+/**
+ * Every alias that should count as this skill, resolved from a canonical name
+ * or any known alias ("JS" -> JavaScript's aliases). Null when the term is
+ * not in the lexicon (free-text user keywords match literally).
+ */
+export function skillAliases(input: string): string[] | null {
+  const entry = BY_NAME.get(input.trim().toLowerCase());
+  return entry ? [...entry.aliases] : null;
+}
+
+/**
+ * Soft bucket for scoring: interpersonal/leadership terms that appear as
+ * boilerplate in most postings. Everything else (including unknown terms)
+ * is treated as a hard skill.
+ */
+export function isSoftSkill(input: string): boolean {
+  const category = skillCategory(input) ?? BY_NAME.get(input.trim().toLowerCase())?.category;
+  return category === "soft" || category === "leadership";
+}
