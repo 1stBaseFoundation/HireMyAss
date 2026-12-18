@@ -86,14 +86,23 @@ jobs:
             copy "llama.cpp\build\bin\$t.exe" artifact\
           }
           copy llama.cpp\build\bin\*.dll artifact\
-          # CUDA runtime deps, exactly what the official zips carry
-          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4\bin"
-          copy "$cuda\cudart64_*.dll" artifact\
-          copy "$cuda\cublas64_*.dll" artifact\
-          copy "$cuda\cublasLt64_*.dll" artifact\
+          # CUDA runtime deps, exactly what the official zips carry. The
+          # installer's root may not be v13.4 (13.4.3 bundles newer components),
+          # so search for the DLLs instead of hardcoding the path.
+          $cudartDll = Get-ChildItem "$env:CUDA_PATH" -Recurse -Filter "cudart64_*.dll" | Select-Object -First 1
+          if (-not $cudartDll) { throw "cudart64_*.dll not found under $env:CUDA_PATH" }
+          $cudaBin = $cudartDll.DirectoryName
+          "cuda bin: $cudaBin"
+          copy "$cudaBin\cudart64_*.dll" artifact\
+          copy "$cudaBin\cublas64_*.dll" artifact\
+          copy "$cudaBin\cublasLt64_*.dll" artifact\
+          foreach ($f in "cudart64_","cublas64_","cublasLt64_") {
+            if (-not (Get-ChildItem artifact -Filter "$f*.dll")) { throw "$f dll missing after copy" }
+          }
           # Sanity: launcher runs against staged DLLs and reports its build
-          artifact\llama-server.exe --version
-          Get-ChildItem artifact | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
+          $out = & artifact\llama-server.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "llama-server.exe --version failed ($LASTEXITCODE)" }
+          $out
 
       - uses: actions/upload-artifact@v4
         with:
