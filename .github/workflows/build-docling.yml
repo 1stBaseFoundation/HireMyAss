@@ -81,11 +81,11 @@ jobs:
       - name: Stage artifact (ggml release layout)
         run: |
           mkdir artifact
-          # Launchers + implementation DLLs + ggml DLLs from the build tree
+          # Ninja generator outputs to build/bin directly (no Release subdir)
           foreach ($t in "llama-server","llama-bench","llama-mtmd-cli") {
-            copy "llama.cpp\build\bin\Release\$t.exe" artifact\
+            copy "llama.cpp\build\bin\$t.exe" artifact\
           }
-          copy llama.cpp\build\bin\Release\*.dll artifact\
+          copy llama.cpp\build\bin\*.dll artifact\
           # CUDA runtime deps, exactly what the official zips carry
           $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4\bin"
           copy "$cuda\cudart64_*.dll" artifact\
