@@ -35,7 +35,11 @@ jobs:
           # no 13.4+ in its table, so install straight from NVIDIA's CDN.
           $url = "https://developer.download.nvidia.com/compute/cuda/13.4.3/local_installers/cuda_13.4.3_windows_x86_64.exe"
           Invoke-WebRequest -Uri $url -OutFile cuda_setup.exe -UseBasicParsing
-          Start-Process .\cuda_setup.exe -ArgumentList "-s", "cudart_13.4","cublas_13.4","cufft_13.4","nvcc_13.4","crt_13.4","visual_studio_integration_13.4" -Wait -NoNewWindow
+          # Full toolkit (3728394240 = 3.7 GB download, disk fine on runner).
+          # Selective -s component lists have repeatedly left nvcc sub-tools
+          # (cicc/cudafe) broken, wasting runs; a complete install is boring
+          # and reliable.
+          Start-Process .\cuda_setup.exe -ArgumentList "-s" -Wait -NoNewWindow
           $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4"
           Add-Content $env:GITHUB_ENV "CUDA_PATH=$cuda"
           Add-Content $env:GITHUB_PATH "$cuda\bin"
