@@ -89,7 +89,11 @@ jobs:
           # CUDA runtime deps, exactly what the official zips carry. The
           # installer's root may not be v13.4 (13.4.3 bundles newer components),
           # so search for the DLLs instead of hardcoding the path.
-          $cudartDll = Get-ChildItem "$env:CUDA_PATH" -Recurse -Filter "cudart64_*.dll" | Select-Object -First 1
+          $cudartDll = Get-ChildItem "$env:CUDA_PATH\bin" -Filter "cudart64_*.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cudartDll) {
+            # Some install layouts nest x64 DLLs under bin\x64
+            $cudartDll = Get-ChildItem "$env:CUDA_PATH\bin\x64" -Filter "cudart64_*.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
           if (-not $cudartDll) { throw "cudart64_*.dll not found under $env:CUDA_PATH" }
           $cudaBin = $cudartDll.DirectoryName
           "cuda bin: $cudaBin"
