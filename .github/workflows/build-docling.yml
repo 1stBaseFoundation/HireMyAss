@@ -32,7 +32,7 @@ jobs:
       - name: Install CUDA toolkit
         uses: Jimver/cuda-toolkit@v0.2.36
         with:
-          cuda: "13.0.0"
+          cuda: "13.2.2"
           method: network
 
       - name: Configure
@@ -70,7 +70,7 @@ jobs:
           }
           copy llama.cpp\build\bin\Release\*.dll artifact\
           # CUDA runtime deps, exactly what the official zips carry
-          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin"
+          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2\bin"
           copy "$cuda\cudart64_*.dll" artifact\
           copy "$cuda\cublas64_*.dll" artifact\
           copy "$cuda\cublasLt64_*.dll" artifact\
