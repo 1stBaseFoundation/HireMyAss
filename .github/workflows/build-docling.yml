@@ -39,11 +39,18 @@ jobs:
           # Selective -s component lists have repeatedly left nvcc sub-tools
           # (cicc/cudafe) broken, wasting runs; a complete install is boring
           # and reliable.
-          Start-Process .\cuda_setup.exe -ArgumentList "-s" -Wait -NoNewWindow
-          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4"
+          # Full toolkit install; takes several minutes.
+          $p = Start-Process .\cuda_setup.exe -ArgumentList "-s" -Wait -NoNewWindow -PassThru
+          "cuda_setup exit: $($p.ExitCode)"
+          Get-ChildItem "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          $cudaRoot = Get-ChildItem "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA" -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $cudaRoot) { throw "CUDA toolkit did not install" }
+          $cuda = $cudaRoot.FullName
+          $nvcc = Get-ChildItem "$cuda\bin" -Filter nvcc.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($nvcc) { & $nvcc.FullName --version } else { "nvcc.exe not found under $cuda" }
           Add-Content $env:GITHUB_ENV "CUDA_PATH=$cuda"
           Add-Content $env:GITHUB_PATH "$cuda\bin"
-          & "$cuda\bin\nvcc.exe" --version
 
       - name: Configure
         run: |
