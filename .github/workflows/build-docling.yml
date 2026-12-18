@@ -37,8 +37,16 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S llama.cpp -B llama.cpp/build `
+          # Ninja + cl.exe: the Visual Studio generator insists on CUDA .props
+          # integration that the runner's CUDA toolkit install lacks.
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -latest -property installationPath
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64"
+          cmake -S llama.cpp -B llama.cpp/build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl `
             -DGGML_CUDA=ON `
             -DLLAMA_CURL=OFF `
             -DBUILD_SHARED_LIBS=ON
@@ -46,6 +54,10 @@ jobs:
       - name: Build tools
         run: |
           # llama-bench for perf numbers, mtmd-cli for offline image OCR checks
+          $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -latest -property installationPath
+          Import-Module "$vsPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64"
           cmake --build llama.cpp/build --config Release --target `
             llama-server llama-bench llama-mtmd-cli -j
 
