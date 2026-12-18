@@ -30,10 +30,16 @@ jobs:
           Get-Content llama.cpp\BUILD-INFO.txt
 
       - name: Install CUDA toolkit
-        uses: Jimver/cuda-toolkit@v0.2.36
-        with:
-          cuda: "13.3.1"
-          method: network
+        run: |
+          # MSVC 19.52 on the runner needs CUDA >= 13.4; Jimver/cuda-toolkit has
+          # no 13.4+ in its table, so install straight from NVIDIA's CDN.
+          $url = "https://developer.download.nvidia.com/compute/cuda/13.4.3/local_installers/cuda_13.4.3_windows_x86_64.exe"
+          Invoke-WebRequest -Uri $url -OutFile cuda_setup.exe -UseBasicParsing
+          Start-Process .\cuda_setup.exe -ArgumentList "-s", "cudart_13.4","cublas_13.4","cufft_13.4","nvcc_13.4" -Wait -NoNewWindow
+          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4"
+          Add-Content $env:GITHUB_ENV "CUDA_PATH=$cuda"
+          Add-Content $env:GITHUB_PATH "$cuda\bin"
+          & "$cuda\bin\nvcc.exe" --version
 
       - name: Configure
         run: |
@@ -70,7 +76,7 @@ jobs:
           }
           copy llama.cpp\build\bin\Release\*.dll artifact\
           # CUDA runtime deps, exactly what the official zips carry
-          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.3\bin"
+          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.4\bin"
           copy "$cuda\cudart64_*.dll" artifact\
           copy "$cuda\cublas64_*.dll" artifact\
           copy "$cuda\cublasLt64_*.dll" artifact\
