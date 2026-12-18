@@ -1,0 +1,74 @@
+# Builds llama.cpp with Granite Docling V2 support from PR #33607, packaged
+# like an official ggml release: llama-server + tools + all runtime DLLs.
+#
+# Why this exists: Docling V2 architecture support is not merged upstream, and
+# the local machine has no C++ toolchain (and no disk space for one). Runners
+# have MSVC preinstalled; CUDA compilation needs nvcc + MSVC but no GPU.
+#
+# Run it, wait ~20-30 min, download the "llama-docling-cuda" artifact zip and
+# extract wherever you like (e.g. D:\Llama\llama-docling\). The zip is
+# self-contained — no CUDA toolkit or other DLLs needed on the machine.
+# scripts\servers.ps1 -Vision docling expects llama-server.exe in
+# D:\Llama\llama-docling\ (edit $DoclingRoot in servers.ps1 if you unpack
+# elsewhere).
+name: build llama (docling PR 33607)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Clone PR branch
+        run: |
+          git clone --depth 1 --branch feature/granite-docling-v2 https://github.com/MohammadAminDHM/llama.cpp.git ${{ github.workspace }}/llama.cpp
+
+      - name: Record commit in build info
+        run: |
+          git -C llama.cpp log -1 --format="%h %ci %s" > llama.cpp/BUILD-INFO.txt
+          Get-Content llama.cpp\BUILD-INFO.txt
+
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.24
+        with:
+          cuda: "13.0.1"
+          method: network
+          windows-package-arch: "x86_64"
+
+      - name: Configure
+        run: |
+          cmake -S llama.cpp -B llama.cpp/build `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DGGML_CUDA=ON `
+            -DLLAMA_CURL=OFF `
+            -DBUILD_SHARED_LIBS=ON
+
+      - name: Build tools
+        run: |
+          # llama-bench for perf numbers, mtmd-cli for offline image OCR checks
+          cmake --build llama.cpp/build --config Release --target `
+            llama-server llama-bench llama-mtmd-cli -j
+
+      - name: Stage artifact (ggml release layout)
+        run: |
+          mkdir artifact
+          # Launchers + implementation DLLs + ggml DLLs from the build tree
+          foreach ($t in "llama-server","llama-bench","llama-mtmd-cli") {
+            copy "llama.cpp\build\bin\Release\$t.exe" artifact\
+          }
+          copy llama.cpp\build\bin\Release\*.dll artifact\
+          # CUDA runtime deps, exactly what the official zips carry
+          $cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin"
+          copy "$cuda\cudart64_*.dll" artifact\
+          copy "$cuda\cublas64_*.dll" artifact\
+          copy "$cuda\cublasLt64_*.dll" artifact\
+          # Sanity: launcher runs against staged DLLs and reports its build
+          artifact\llama-server.exe --version
+          Get-ChildItem artifact | ForEach-Object { "{0,12} {1}" -f $_.Length, $_.Name }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-docling-cuda
+          path: artifact/
+          retention-days: 14

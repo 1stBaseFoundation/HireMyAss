@@ -1,12 +1,23 @@
 <#
   Launches the two llama-server instances, one per GPU.
-    npm run servers            # both
-    npm run servers -- -Stop   # kill whatever holds 3011/3012
+    npm run servers                        # both, Qwen vision (default)
+    npm run servers -- -Vision docling     # both, Granite Docling V2 vision
+    npm run servers -- -Stop               # kill whatever holds 3011/3012
   House style borrowed from /llama/Run.ps1: --load-mode none, q8_0 KV,
   flash-attn on. Difference: one model per card, so --split-mode none
   instead of --tensor-split (which would make the cards fight each other).
+
+  -Vision docling runs Granite Docling V2 2B on :3012. Docling support is
+  NOT in upstream llama.cpp releases yet (PR #33607), so it uses a separate
+  build in D:\Llama\llama.cpp-pr33607\build\bin. It also needs a different
+  prompt on the app side (lib/env.ts VISION_BACKEND=docling selects it).
 #>
-param([switch]$Stop, [switch]$NoWait)
+param(
+  [switch]$Stop,
+  [switch]$NoWait,
+  [ValidateSet('qwen', 'docling')]
+  [string]$Vision = 'qwen'
+)
 
 $ErrorActionPreference = 'Stop'
 $Root     = Split-Path -Parent $PSScriptRoot
@@ -42,18 +53,38 @@ $Coordinator = @{
   Ctx   = 16384
   Temp  = '0.2'
 }
-$Vision = @{
-  Port   = 3012
-  Gpu    = 1
-  Model  = Join-Path $Models 'Qwen2.5-Omni-7B-Q4_K_M.gguf'
-  Mmproj = Join-Path $Models 'Qwen2.5-Omni-7B-mmproj-Q8_0.gguf'
-  Ctx    = 12288
-  Temp   = '0.1'
+# Docling needs the PR #33607 build of llama-server (not upstream yet).
+$DoclingRoot = 'D:\Llama\llama.cpp-pr33607\build\bin'
+$VisionPresets = @{
+  qwen = @{
+    Server = $Server
+    Model  = Join-Path $Models 'Qwen2.5-Omni-7B-Q4_K_M.gguf'
+    Mmproj = Join-Path $Models 'Qwen2.5-Omni-7B-mmproj-Q8_0.gguf'
+    Ctx    = 12288
+    Temp   = '0.1'
+    Extra  = @('--image-min-tokens', '1024')
+  }
+  docling = @{
+    # Dedicated build from the PR branch; the release build can't load this arch.
+    Server = Join-Path $DoclingRoot 'llama-server.exe'
+    Model  = 'D:\Models\granite-docling-v2-2b-text-q8_0.gguf'
+    Mmproj = 'D:\Models\granite-docling-v2-2b-mmproj-f16.gguf'
+    Ctx    = 12288
+    # Docling is prompt-locked (<doclang> [<ocr>]); temperature is irrelevant.
+    Temp   = '0.0'
+    Extra  = @()
+  }
 }
+$VisionSpec = @{
+  Port = 3012
+  Gpu  = 1
+  Alias = 'vlm'
+} + $VisionPresets[$Vision]
 
 function Start-Llama {
   param($Spec, [string]$Alias, [string]$LogPrefix, [string[]]$Extra)
 
+  if (-not (Test-Path $Spec.Server)) { throw "missing server binary: $($Spec.Server)" }
   if (-not (Test-Path $Spec.Model)) { throw "missing model: $($Spec.Model)" }
   if ($Spec.Mmproj -and -not (Test-Path $Spec.Mmproj)) { throw "missing mmproj: $($Spec.Mmproj)" }
 
@@ -87,7 +118,7 @@ function Start-Llama {
   $serverArgs += $Extra
 
   Write-Host "  -> $Alias on CUDA$($Spec.Gpu) :$($Spec.Port)" -ForegroundColor Cyan
-  Start-Process -FilePath $Server -ArgumentList $serverArgs -WorkingDirectory $LlamaDir `
+  Start-Process -FilePath $Spec.Server -ArgumentList $serverArgs -WorkingDirectory $LlamaDir `
     -RedirectStandardOutput (Join-Path $Logs "$LogPrefix.out.log") `
     -RedirectStandardError (Join-Path $Logs "$LogPrefix.err.log") `
     -WindowStyle Hidden -PassThru | Out-Null
@@ -97,7 +128,7 @@ Write-Host "`n  HireMyAss - llama-server`n" -ForegroundColor White
 Stop-OnPort 3011; Stop-OnPort 3012
 
 Start-Llama -Spec $Coordinator -Alias 'coordinator' -LogPrefix 'coordinator' -Extra @('--top-k', '20', '--min-p', '0')
-Start-Llama -Spec $Vision -Alias 'vlm' -LogPrefix 'vision' -Extra @('--image-min-tokens', '1024')
+Start-Llama -Spec $VisionSpec -Alias 'vlm' -LogPrefix "vision-$Vision"
 
 if ($NoWait) { exit 0 }
 
