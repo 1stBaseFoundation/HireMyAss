@@ -20,6 +20,26 @@ try {
 
 const LOAD_TEST = process.argv.includes("--load-test");
 
+/**
+ * Vision defaults to Granite Docling V2 (see lib/env.ts VISION_BACKEND).
+ * Its models live outside Models/ and it needs the PR-built llama-server.
+ * Override with VISION_MODEL / VISION_MMPROJ / VISION_LLAMA_DIR, or set
+ * VISION_BACKEND=qwen to fall back to Qwen2.5-Omni in Models/.
+ */
+const visionBackend = (process.env.VISION_BACKEND || "docling").trim();
+const visionDefaults =
+  visionBackend === "docling"
+    ? {
+        model: "D:\\Models\\granite-docling-v2-2b-text-q8_0.gguf",
+        mmproj: "D:\\Models\\granite-docling-v2-2b-mmproj-f16.gguf",
+        llamaDir: "D:\\Llama\\llama-docling",
+      }
+    : {
+        model: "Qwen2.5-Omni-7B-Q4_K_M.gguf",
+        mmproj: "Qwen2.5-Omni-7B-mmproj-Q8_0.gguf",
+        llamaDir: "",
+      };
+
 const cfg = {
   modelsDir: process.env.MODELS_DIR || path.join(ROOT, "Models"),
   llamaDir: process.env.LLAMA_DIR || path.join(ROOT, "llama"),
@@ -30,8 +50,10 @@ const cfg = {
   },
   vision: {
     url: process.env.VISION_URL || "http://127.0.0.1:3012",
-    model: process.env.VISION_MODEL || "Qwen2.5-Omni-7B-Q4_K_M.gguf",
-    mmproj: process.env.VISION_MMPROJ || "Qwen2.5-Omni-7B-mmproj-Q8_0.gguf",
+    model: process.env.VISION_MODEL || visionDefaults.model,
+    mmproj: process.env.VISION_MMPROJ || visionDefaults.mmproj,
+    // Empty means "same llama dir as the coordinator".
+    llamaDir: process.env.VISION_LLAMA_DIR || visionDefaults.llamaDir,
   },
 };
 
@@ -57,17 +79,30 @@ if (existsSync(cfg.modelsDir)) {
 }
 
 const findModel = (name) => models.find((m) => m.name.toLowerCase() === name.toLowerCase());
+const resolveModelPath = (name) =>
+  path.isAbsolute(name) ? name : path.join(cfg.modelsDir, name);
 for (const [role, c] of roles()) {
-  const m = findModel(c.model);
+  const modelPath = resolveModelPath(c.model);
+  const m = findModel(c.model) ?? (existsSync(modelPath) ? { size: statSync(modelPath).size } : null);
   add(!!m, `${role} model`, m ? `${c.model} · ${gb(m.size)}` : `MISSING ${c.model}`);
   if (c.mmproj) {
-    const p = findModel(c.mmproj);
+    const mmPath = resolveModelPath(c.mmproj);
+    const p = findModel(c.mmproj) ?? (existsSync(mmPath) ? { size: statSync(mmPath).size } : null);
     add(!!p, `${role} mmproj`, p ? `${c.mmproj} · ${gb(p.size)}` : `MISSING ${c.mmproj}`);
   }
 }
 
 const serverExe = path.join(cfg.llamaDir, "llama-server.exe");
 add(existsSync(serverExe), "llama-server.exe", existsSync(serverExe) ? cfg.llamaDir : `missing in ${cfg.llamaDir}`);
+const visionLlamaDir = cfg.vision.llamaDir || cfg.llamaDir;
+const visionServerExe = path.join(visionLlamaDir, "llama-server.exe");
+if (visionLlamaDir !== cfg.llamaDir) {
+  add(
+    existsSync(visionServerExe),
+    "vision llama-server.exe",
+    existsSync(visionServerExe) ? visionLlamaDir : `missing in ${visionLlamaDir}`,
+  );
+}
 
 // ---------------------------------------------------------------- health
 async function health(url) {
@@ -91,8 +126,8 @@ for (const [role, c] of roles()) {
 
 
 // ---------------------------------------------------------------- load test
-async function loadTest(args, port, timeoutMs = 180_000) {
-  const child = spawn(serverExe, args, { cwd: cfg.llamaDir, windowsHide: true });
+async function loadTest(args, port, timeoutMs = 180_000, exe = serverExe) {
+  const child = spawn(exe, args, { cwd: path.dirname(exe), windowsHide: true });
   let log = "";
   child.stdout.on("data", (d) => (log += d.toString()));
   child.stderr.on("data", (d) => (log += d.toString()));
@@ -128,23 +163,28 @@ async function loadTest(args, port, timeoutMs = 180_000) {
 
 if (LOAD_TEST && existsSync(serverExe)) {
   const tests = [
-    ["coordinator", path.join(cfg.modelsDir, cfg.coordinator.model), "", "8181"],
+    ["coordinator", path.join(cfg.modelsDir, cfg.coordinator.model), "", "8181", serverExe],
     [
       "vision",
-      path.join(cfg.modelsDir, cfg.vision.model),
-      path.join(cfg.modelsDir, cfg.vision.mmproj),
+      resolveModelPath(cfg.vision.model),
+      resolveModelPath(cfg.vision.mmproj),
       "8182",
+      visionServerExe,
     ],
   ];
-  for (const [label, model, mmproj, port] of tests) {
+  for (const [label, model, mmproj, port, exe] of tests) {
     if (!existsSync(model) || (mmproj && !existsSync(mmproj))) {
       add(false, `load-test ${label}`, "model file missing");
+      continue;
+    }
+    if (!existsSync(exe)) {
+      add(false, `load-test ${label}`, `missing ${exe}`);
       continue;
     }
     const args = ["-m", model, "-c", "256", "-ngl", "0", "-t", "4", "--port", port, "--alias", label];
     if (mmproj) args.push("--mmproj", mmproj);
     process.stdout.write(`  ... loading ${label}\r`);
-    const { loaded, detail } = await loadTest(args, Number(port));
+    const { loaded, detail } = await loadTest(args, Number(port), 180_000, exe);
     add(loaded, `load-test ${label}`, detail);
   }
 }

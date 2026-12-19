@@ -1,7 +1,7 @@
 <#
   Launches the two llama-server instances, one per GPU.
-    npm run servers                        # both, Qwen vision (default)
-    npm run servers -- -Vision docling     # both, Granite Docling V2 vision
+    npm run servers                        # both, Docling vision (default)
+    npm run servers -- -Vision qwen        # both, Qwen2.5-Omni vision
     npm run servers -- -Stop               # kill whatever holds 3011/3012
   House style borrowed from /llama/Run.ps1: --load-mode none, q8_0 KV,
   flash-attn on. Difference: one model per card, so --split-mode none
@@ -16,7 +16,7 @@ param(
   [switch]$Stop,
   [switch]$NoWait,
   [ValidateSet('qwen', 'docling')]
-  [string]$Vision = 'qwen'
+  [string]$Vision = 'docling'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -45,9 +45,18 @@ export const env = {
 
   vision: {
     url: str(process.env.VISION_URL, "http://127.0.0.1:3012"),
-    label: str(process.env.VISION_LABEL, "qwen2.5-omni-7b"),
+    label: str(process.env.VISION_LABEL, "granite-docling-v2-2b"),
     model: str(process.env.VISION_MODEL, "local"),
     apiKey: str(process.env.VISION_API_KEY, ""),
+    /**
+     * Prompt style for the vision model. "qwen" sends the free-form OCR
+     * instruction prompt; "docling" sends the exact `<doclang> [<ocr>]`
+     * task prompt that Granite Docling V2 requires (it ignores free-form
+     * instructions) and strips the DocLang markup afterwards.
+     */
+    backend: str(process.env.VISION_BACKEND, "docling") === "docling"
+      ? ("docling" as const)
+      : ("qwen" as const),
   },
 
   /**

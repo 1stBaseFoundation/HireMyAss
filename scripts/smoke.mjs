@@ -47,16 +47,23 @@ await step("coordinator text", async () => {
 if (imagePath) {
   if (!existsSync(imagePath)) throw new Error(`image not found: ${imagePath}`);
   const b64 = readFileSync(imagePath).toString("base64");
+  const docling = (process.env.VISION_BACKEND || "docling").trim() === "docling";
   await step("vision OCR", async () => {
     const { text, ms } = await chat(VLM, "vlm", [
       {
         role: "user",
         content: [
-          { type: "text", text: "Transcribe every word in this image exactly. No commentary." },
+          {
+            type: "text",
+            // Docling is prompt-locked; free-form instructions yield empty output.
+            text: docling
+              ? "<doclang> [<ocr>]"
+              : "Transcribe every word in this image exactly. No commentary.",
+          },
           { type: "image_url", image_url: { url: `data:image/png;base64,${b64}` } },
         ],
       },
-    ]);
+    ], docling ? { max_tokens: 4096 } : {});
     if (text.length < 5) throw new Error(`empty transcription: ${JSON.stringify(text)}`);
     return `${ms} ms -> ${text.replace(/\s+/g, " ").slice(0, 160)}`;
   });

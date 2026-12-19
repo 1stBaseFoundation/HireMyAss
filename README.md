@@ -87,7 +87,7 @@ node scripts/preflight.mjs --load-test   # also confirm each arch loads here
 | Role | Port | Model | Job |
 |---|---|---|---|
 | coordinator | 3011 | `Qwen3.5-4B-IQ4_XS.gguf` | chat → filters, résumé gap-fill |
-| vision | 3012 | `Qwen2.5-Omni-7B-Q4_K_M.gguf` + mmproj | OCR fallback for scanned PDFs |
+| vision | 3012 | `granite-docling-v2-2b-text-q8_0.gguf` + mmproj (PR-build server) | OCR fallback for scanned PDFs |
 
 ## Architecture
 

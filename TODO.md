@@ -24,7 +24,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` blocked
 | Port | Card | Role | Files | Key flags |
 |---|---|---|---|---|
 | 3011 | CUDA0 | Coordinator — chat→filters, résumé→JSON, `refine_profile` | `Qwen3.5-4B-IQ4_XS.gguf` (2.31 GB) | `--jinja`, ctx 16384 |
-| 3012 | CUDA1 | Vision / OCR — scanned PDFs, images | `Qwen2.5-Omni-7B-Q4_K_M.gguf` (4.36 GB) + `Qwen2.5-Omni-7B-mmproj-Q8_0.gguf` (1.44 GB) | `--mmproj`, `--image-min-tokens 1024`, ctx 12288 |
+| 3012 | CUDA1 | Vision / OCR — scanned PDFs, images | `granite-docling-v2-2b-text-q8_0.gguf` (1.76 GB) + `granite-docling-v2-2b-mmproj-f16.gguf` (0.91 GB), PR-built server | `--mmproj`, `--special`, ctx 12288 |
 | — | — | Deterministic extractor (0 GPU, always on) | skills lexicon + heuristics | n/a |
 
 Retired: `qwen3-vl-4b-heretic.safetensors` — wrong container (llama.cpp loads GGUF only) and
