@@ -64,6 +64,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_C_COMPILER=cl `
             -DCMAKE_CXX_COMPILER=cl `
+            -DGGML_NATIVE=OFF `
+            -DCMAKE_C_FLAGS="/arch:AVX2" `
+            -DCMAKE_CXX_FLAGS="/arch:AVX2" `
             -DGGML_CUDA=ON `
             -DLLAMA_CURL=OFF `
             -DBUILD_SHARED_LIBS=ON
