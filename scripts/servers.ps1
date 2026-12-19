@@ -72,7 +72,7 @@ $VisionPresets = @{
     Ctx    = 12288
     # Docling is prompt-locked (<doclang> [<ocr>]); temperature is irrelevant.
     Temp   = '0.0'
-    Extra  = @()
+    Extra  = @('--special', '--batch-size', '512', '--ubatch-size', '512')
   }
 }
 $VisionSpec = @{

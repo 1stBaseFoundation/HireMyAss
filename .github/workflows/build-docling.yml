@@ -20,9 +20,14 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Clone PR branch
+      - name: Clone PR branch (pinned)
         run: |
-          git clone --depth 1 --branch feature/granite-docling-v2 https://github.com/MohammadAminDHM/llama.cpp.git ${{ github.workspace }}/llama.cpp
+          # Pinned to 01d13f42 (Dec 9): the published HF GGUFs were converted
+          # with the pre-Dec-14 converter (embedding scale applied at runtime).
+          # Newer runtimes expect the scale folded into the connector norm, so
+          # old mmproj + new runtime yields mis-scaled embeddings -> instant EOS.
+          git clone https://github.com/MohammadAminDHM/llama.cpp.git ${{ github.workspace }}/llama.cpp
+          git -C llama.cpp checkout 01d13f420a49f80b6c068eb702efb20bbcfe3f1d
 
       - name: Record commit in build info
         run: |
