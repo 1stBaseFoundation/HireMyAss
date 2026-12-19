@@ -47,14 +47,17 @@ if ($Stop) {
 if (-not (Test-Path $Server)) { throw "llama-server.exe not found at $Server" }
 
 $Coordinator = @{
-  Port  = 3011
-  Gpu   = 0
-  Model = Join-Path $Models 'Qwen3.5-4B-IQ4_XS.gguf'
+  Port   = 3011
+  Gpu    = 0
+  Server = $Server
+  Model  = Join-Path $Models 'Qwen3.5-4B-IQ4_XS.gguf'
   Ctx   = 16384
   Temp  = '0.2'
+  Batch = '256'
 }
 # Docling needs the PR #33607 build of llama-server (not upstream yet).
-$DoclingRoot = 'D:\Llama\llama.cpp-pr33607\build\bin'
+# CI artifact from .github/workflows/build-docling.yml lives here.
+$DoclingRoot = 'D:\Llama\llama-docling'
 $VisionPresets = @{
   qwen = @{
     Server = $Server
@@ -62,6 +65,7 @@ $VisionPresets = @{
     Mmproj = Join-Path $Models 'Qwen2.5-Omni-7B-mmproj-Q8_0.gguf'
     Ctx    = 12288
     Temp   = '0.1'
+    Batch  = '256'
     Extra  = @('--image-min-tokens', '1024')
   }
   docling = @{
@@ -72,7 +76,10 @@ $VisionPresets = @{
     Ctx    = 12288
     # Docling is prompt-locked (<doclang> [<ocr>]); temperature is irrelevant.
     Temp   = '0.0'
-    Extra  = @('--special', '--batch-size', '512', '--ubatch-size', '512')
+    Batch  = '512'
+    # --special is required: DocLang tags are CONTROL tokens the server
+    # suppresses by default, leaving unparseable bare text.
+    Extra  = @('--special')
   }
 }
 $VisionSpec = @{
@@ -103,8 +110,8 @@ function Start-Llama {
     '--ctx-size', "$($Spec.Ctx)"
     '--cache-type-k', 'q8_0'
     '--cache-type-v', 'q8_0'
-    '--batch-size', '256'
-    '--ubatch-size', '256'
+    '--batch-size', "$($Spec.Batch)"
+    '--ubatch-size', "$($Spec.Batch)"
     '--threads', '4'
     '--jinja'
     '--temp', $Spec.Temp
@@ -115,10 +122,11 @@ function Start-Llama {
   if ($Spec.Mmproj) {
     $serverArgs += @('--mmproj', $Spec.Mmproj, '--mmproj-offload')
   }
+  if ($Spec.Extra) { $serverArgs += $Spec.Extra }
   $serverArgs += $Extra
 
   Write-Host "  -> $Alias on CUDA$($Spec.Gpu) :$($Spec.Port)" -ForegroundColor Cyan
-  Start-Process -FilePath $Spec.Server -ArgumentList $serverArgs -WorkingDirectory $LlamaDir `
+  Start-Process -FilePath $Spec.Server -ArgumentList $serverArgs -WorkingDirectory (Split-Path -Parent $Spec.Server) `
     -RedirectStandardOutput (Join-Path $Logs "$LogPrefix.out.log") `
     -RedirectStandardError (Join-Path $Logs "$LogPrefix.err.log") `
     -WindowStyle Hidden -PassThru | Out-Null
