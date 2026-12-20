@@ -158,7 +158,9 @@ export async function analyzeJobGaps(
       { role: "user", content: user },
     ],
     temperature: 0,
-    maxTokens: 1024,
+    // Long postings can produce a full 8+8+exact flag list; 1024 truncated
+    // the JSON mid-object on real listings.
+    maxTokens: 2048,
     // Per-role analysis is interactive: a hung model must fail in bounded time
     // rather than holding the button hostage for the full chat budget.
     timeoutMs: options.timeoutMs ?? 60_000,

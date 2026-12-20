@@ -5,7 +5,7 @@ import { listJobsWithStatus, type JobStatusValue } from "@/lib/db/jobs";
 import type { Profile } from "@/lib/db/profile";
 import { mergeAcrossSources, type MergedJob } from "./dedupe";
 import { isStatusVisible, matchesFilters, type JobFilters } from "./filters";
-import { buildIdf, scoreJob, type RankingProfile, type ScoreResult } from "./score";
+import { buildIdf, scoreJob, type RankingProfile, type ScoreResult, type SkillFlags } from "./score";
 
 export interface RankedJob extends MergedJob {
   status: JobStatusValue;
@@ -14,6 +14,7 @@ export interface RankedJob extends MergedJob {
   matchedKeywords: string[];
   titleMatches: string[];
   pinnedMatches: string[];
+  skillFlags: SkillFlags;
   recencyDays: number | null;
 }
 
@@ -101,6 +102,7 @@ export function searchJobs(
       matchedKeywords: result.matchedKeywords,
       titleMatches: result.titleMatches,
       pinnedMatches: result.pinnedMatches,
+      skillFlags: result.skillFlags,
       recencyDays: result.recencyDays,
     };
   });
